@@ -20,7 +20,7 @@ import { OptimizerProvider, useOptimizer } from "../../components/client-demo/Op
 const ADMIN_EMAIL = "galpaz2210@gmail.com";
 const PANELS = [
   { id: "analytics", label: "אנליטיקות", icon: BarChart3 },
-  { id: "journeys", label: "מסעות לקוח", icon: Route, when: store => !!store?.journeys },
+  { id: "journeys", label: "אימפקט הקונסיירז׳", icon: Route, when: store => !!store?.journeys },
   { id: "suggestions", label: "הצעות לשיפור", icon: Sparkles },
   { id: "campaigns", label: "קמפיינים פעילים", icon: Activity },
   { id: "search-demo", label: "דמו חיפוש", icon: Search },
