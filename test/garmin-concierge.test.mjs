@@ -119,3 +119,65 @@ test('duplicate orders from legacy and current session IDs retain matching evide
   r = summarizeGarminConcierge(rows, window);
   assert.equal(r.visits, 2); assert.equal(r.purchaseVisits, 1); assert.equal(r.recommended.purchaseVisits, 1);
 });
+
+test('revenue sums distinct recorded orders, with recommendation-matched baskets separately', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)];
+  rows.checkout_events = [paid(3, { order_total: '19.90', currency: 'ILS' }), paid(4, { order_total: 19.9, currency: 'ILS' }), paid(5, { order_id: 'unrelated', cart_items: [{ product_id: 99 }], order_total: 0.2, currency: 'ILS' })];
+  const r = summarizeGarminConcierge(rows, window);
+  assert.deepEqual(r.revenue, { orders: 2, measuredOrders: 2, missingOrders: 0, conflictingOrders: 0, totals: [{ currency: 'ILS', amount: 20.1, orders: 2 }] });
+  assert.equal(r.recommendedRevenue.orders, 1);
+  assert.equal(r.recommendedRevenue.totals[0].amount, 19.9);
+  assert.ok(!JSON.stringify(r).includes('unrelated'));
+});
+
+test('amount and product evidence from duplicate order records enrich an identified purchase without changing the amount', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)];
+  rows.checkout_events = [paid(4, { cart_items: [] }), paid(5, { session_id: 'sess_legacy', order_total: 1234, currency: 'ILS' })];
+  const r = summarizeGarminConcierge(rows, window);
+  assert.equal(r.revenue.orders, 1); assert.equal(r.revenue.totals[0].amount, 1234);
+  assert.equal(r.recommended.purchaseVisits, 1); assert.equal(r.recommendedRevenue.totals[0].amount, 1234);
+});
+
+test('missing, invalid or conflicting amounts are explicit and currencies are never mixed', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)];
+  rows.checkout_events = [
+    paid(3, { order_id: 'usd', orderData: { total_price: '1,234.56', currency: 'USD' } }),
+    paid(4, { order_id: 'zero', order_total: 0, currency: 'ILS' }),
+    paid(5, { order_id: 'missing', order_total: 100 }),
+    paid(6, { order_id: 'blank', order_total: ' ', currency: 'ILS' }),
+    paid(7, { order_id: 'negative', order_total: -10, currency: 'ILS' }),
+    paid(8, { order_id: 'conflict', order_total: 10, currency: 'ILS' }),
+    paid(9, { order_id: 'conflict', order_total: 20, currency: 'ILS' }),
+  ];
+  assert.deepEqual(summarizeGarminConcierge(rows, window).revenue, { orders: 6, measuredOrders: 2, missingOrders: 4, conflictingOrders: 1, totals: [
+    { currency: 'ILS', amount: 0, orders: 1 }, { currency: 'USD', amount: 1234.56, orders: 1 },
+  ] });
+});
+
+test('24-hour totals include later visits but exclude purchases before activation, after 24h and outside the selected window', () => {
+  const longWindow = { ...window, to: at(3000).toISOString() }, rows = fixture();
+  rows.concierge_conversations = [conversation(10)];
+  rows.checkout_events = [paid(5, { order_id: 'before', order_total: 100, currency: 'ILS' }), paid(15, { order_id: 'same', order_total: 200, currency: 'ILS' }), paid(60, { order_id: 'later', order_total: 300, currency: 'ILS' }), paid(1451, { order_id: 'too-late', order_total: 400, currency: 'ILS' }), paid(3000, { order_id: 'future', order_total: 500, currency: 'ILS' })];
+  const r = summarizeGarminConcierge(rows, longWindow);
+  assert.equal(r.revenue.orders, 1); assert.equal(r.revenue.totals[0].amount, 200);
+  assert.equal(r.followUp.revenue.orders, 2); assert.equal(r.followUp.revenue.totals[0].amount, 500);
+  assert.equal(r.followUp.recommendedRevenue.totals[0].amount, 500);
+});
+
+test('24-hour recommendation matching requires that the product was presented before purchase', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1, { recommendations: [{ at: at(100), products: ['42'] }] })];
+  rows.checkout_events = [paid(60, { order_total: 100, currency: 'ILS' })];
+  const r = summarizeGarminConcierge(rows, window);
+  assert.equal(r.followUp.revenue.orders, 1); assert.equal(r.followUp.recommendedRevenue.orders, 0);
+  rows.concierge_conversations[0].recommendations[0].at = at(50);
+  assert.equal(summarizeGarminConcierge(rows, window).followUp.recommendedRevenue.orders, 1);
+});
+
+test('unavailable tracking differs from zero attributed revenue', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)];
+  assert.equal(summarizeGarminConcierge(rows, window).revenue, null);
+  rows.checkout_events = [paid(1600, { order_total: 100, currency: 'ILS' })];
+  assert.equal(summarizeGarminConcierge(rows, window).revenue, null);
+  rows.checkout_events = [paid(90, { session_id: 'sess-unrelated', order_total: 100, currency: 'ILS' })];
+  assert.deepEqual(summarizeGarminConcierge(rows, window).revenue, { orders: 0, measuredOrders: 0, missingOrders: 0, conflictingOrders: 0, totals: [] });
+});
