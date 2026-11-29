@@ -1,0 +1,35 @@
+'use client'
+import { MessagesSquare, Users, MousePointerClick, ShoppingCart, ShoppingBag } from 'lucide-react';
+import { Card } from './ui';
+const number = value => value == null ? '—' : value.toLocaleString('he-IL');
+const percent = value => value == null ? '—' : `${(value * 100).toLocaleString('he-IL', { maximumFractionDigits: 1 })}%`;
+
+export default function GarminConciergeImpact({ data }) {
+  const { coverage, recommended } = data;
+  const stages = [
+    [MousePointerClick, 'המשיכו לקליק', data.clickVisits, data.clickRate, recommended.clickVisits],
+    [ShoppingCart, 'המשיכו לעגלה', data.cartVisits, data.cartRate, recommended.cartVisits],
+    [ShoppingBag, 'המשיכו לרכישה', data.purchaseRate == null ? null : data.purchaseVisits, data.purchaseRate, data.purchaseRate == null ? null : recommended.purchaseVisits],
+  ];
+  return <section aria-label="ביצועי הקונסיירז׳" data-testid="garmin-concierge-impact" className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 sm:p-5">
+    <div className="flex items-center gap-2"><MessagesSquare className="h-5 w-5 text-indigo-600" /><h2 className="font-semibold text-slate-900">ביצועי הקונסיירז׳</h2></div>
+    <p className="mt-2 mb-4 text-sm text-slate-600">כמה ביקורים המשיכו לקליק, לעגלה ולרכישה אחרי הפעלת הקונסיירז׳, בטווח התאריכים שנבחר.</p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <Card className="p-4"><div className="flex items-center gap-2 text-sm text-slate-600"><Users className="h-4 w-4" />ביקורים עם קונסיירז׳</div><div className="mt-3 text-3xl font-bold text-indigo-950 tabular-nums">{number(data.visits)}</div><p className="mt-2 text-sm text-slate-500">{number(data.engagedVisits)} עם דיאלוג · {number(data.recommendationVisits)} עם מוצרים שהומלצו</p></Card>
+      {stages.map(([Icon, label, count, rate, matched]) => <Card key={label} className="p-4">
+        <div className="flex items-center gap-2 text-sm text-slate-600"><Icon className="h-4 w-4" />{label}</div>
+        <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"><strong className="text-3xl text-indigo-950 tabular-nums">{number(count)}</strong><span className="text-lg font-semibold text-indigo-600 tabular-nums">{percent(rate)}</span></div>
+        <p className="mt-2 text-sm text-slate-500">{count == null ? 'לא נקלטו רכישות בטווח שנבחר' : `מתוך ${number(data.visits)} ביקורים עם קונסיירז׳`}</p>
+        <div className="mt-3 border-t border-slate-100 pt-3 text-sm text-slate-700"><strong className="tabular-nums">{number(matched)}</strong> מתוכם למוצר שהומלץ בשיחה</div>
+      </Card>)}
+    </div>
+    <p className="mt-4 text-sm leading-6 text-slate-600">כל שלב נספר פעם אחת לביקור, אחרי ההפעלה ובאותו ביקור. ההתאמה למוצר שהומלץ דורשת שהמוצר הוצג בשיחה לפני הפעולה, וברכישה — הופיע בפריטי ההזמנה.</p>
+    {data.visits === 0 && <p role="status" className="mt-3 text-sm text-slate-600">לא נמצאו ביקורים מזוהים עם קונסיירז׳ בטווח שנבחר.</p>}
+    <details className="mt-2 text-sm leading-6 text-slate-500"><summary className="cursor-pointer">איך נספרות ההמרות</summary>
+      <p className="mt-2">ביקור מסתיים אחרי יותר מ־30 דקות ללא פעילות שנמדדה. פעולות שקדמו להפעלה או התרחשו בביקור אחר אינן נספרות. כל שלב נמדד בנפרד, ולכן רכישה יכולה להופיע גם ללא קליק או הוספה לעגלה שנקלטו.</p>
+      <p>המספר הראשי כולל פעולות בחנות אחרי ההפעלה; השורה התחתונה מציגה התאמה למוצרים שהומלצו. מקור הקליק אינו מסומן בנפרד, ולכן גם התאמה למוצר אינה מוכיחה שהקליק בוצע מתוך השיחה. הפעלה יכולה להיות אוטומטית. הנתונים אינם מודדים תוספת מכירות שנגרמה מהקונסיירז׳.</p>
+      <p>העגלה והרכישה מבוססות על אירועים שנקלטו באתר. רכישה דורשת אירוע השלמת הזמנה עם מספר הזמנה, וכל הזמנה נספרת פעם אחת; אין כאן אימות תשלום או החזרים.</p>
+      <p>כיסוי המדידה: {number(coverage.identifiedConversations)} מתוך {number(coverage.conversations)} הפעלות ו־{number(coverage.identifiedOrders)} מתוך {number(coverage.orders)} הזמנות עם מזהה שניתן לשייך לביקור. רשומות ללא מזהה אינן משתתפות בשיוך.</p>
+    </details>
+  </section>;
+}
