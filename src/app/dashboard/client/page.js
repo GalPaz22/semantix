@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users } from "lucide-react";
+import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users, Route } from "lucide-react";
 import ClientAnalyticsPanel from "../../components/client-demo/ClientAnalyticsPanel";
 import TakeoverAnalyticsPanel from "../../components/client-demo/TakeoverAnalyticsPanel";
 import ClientChatbotPanel from "../../components/client-demo/ClientChatbotPanel";
@@ -12,6 +12,7 @@ import ActiveCampaignsPanel from '../../components/client-demo/ActiveCampaignsPa
 import SearchDemoPanel from '../../components/client-demo/SearchDemoPanel';
 import ResultsPanel from "../../components/client-demo/ResultsPanel";
 import ClientProductsPanel from "../../components/client-demo/ClientProductsPanel";
+import CustomerJourneysPanel from "../../components/client-demo/CustomerJourneysPanel";
 import ProfilesPanel from "../../components/client-demo/ProfilesPanel";
 import { OptimizerProvider, useOptimizer } from "../../components/client-demo/OptimizerContext";
 
@@ -19,6 +20,7 @@ import { OptimizerProvider, useOptimizer } from "../../components/client-demo/Op
 const ADMIN_EMAIL = "galpaz2210@gmail.com";
 const PANELS = [
   { id: "analytics", label: "אנליטיקות", icon: BarChart3 },
+  { id: "journeys", label: "מסעות לקוח", icon: Route, when: store => !!store?.journeys },
   { id: "suggestions", label: "הצעות לשיפור", icon: Sparkles },
   { id: "campaigns", label: "קמפיינים פעילים", icon: Activity },
   { id: "search-demo", label: "דמו חיפוש", icon: Search },
@@ -48,12 +50,13 @@ function ClientDashboard() {
   const [active, setActive] = useState("analytics");
   const [menuOpen, setMenuOpen] = useState(false);
   const [agentRequest, setAgentRequest] = useState(null);
+  const [journeyRequest, setJourneyRequest] = useState(null);
   const [resultsRequest, setResultsRequest] = useState(null);
   const { dashboard, loading, error } = useOptimizer();
   const analyticsOnly = dashboard?.access?.mode === 'analytics-only';
   const chatbotLocked = dashboard?.access?.lockedPanels?.includes('agent') === true;
   const workspaceReady = !!dashboard;
-  const activePanel = analyticsOnly || (chatbotLocked && active === 'agent') ? 'analytics' : active;
+  const activePanel = analyticsOnly || (chatbotLocked && active === 'agent') || (active === 'journeys' && !dashboard?.store?.journeys) ? 'analytics' : active;
   const store = dashboard?.store;
   const storeName = store?.name || store?.dbName || "החנות שלך";
   const storeDomain = store?.site || store?.platform || "";
@@ -92,6 +95,8 @@ function ClientDashboard() {
     if (!PANELS.some(panel => panel.id === id)) return;
     if (id !== 'analytics' && (!workspaceReady || analyticsOnly)) return;
     if (id === 'agent' && chatbotLocked) return;
+    if (id === 'journeys' && !store?.journeys) return;
+    if (id === 'journeys' && options?.conversationId) setJourneyRequest({ conversationId: options.conversationId, nonce: Date.now() });
     setActive(id);
     setMenuOpen(false);
     if (prompt || options?.query) {
@@ -101,6 +106,7 @@ function ClientDashboard() {
     }
     const url = new URL(window.location.href);
     url.searchParams.set('panel', id);
+    if (id === 'journeys' && options?.conversationId) url.searchParams.set('journey', options.conversationId);
     window.history.replaceState(null, "", url.pathname + url.search);
     window.scrollTo({ top: 0 });
   };
@@ -205,6 +211,7 @@ function ClientDashboard() {
             <div className={active === "results" ? "" : "hidden"}><ResultsPanel onNavigate={select} incoming={resultsRequest} /></div>
             <div className={active === "products" ? "" : "hidden"}><ClientProductsPanel visible={active === "products"} onNavigate={select} /></div>
             {!chatbotLocked && <div className={active === "agent" ? "" : "hidden"}><ClientChatbotPanel request={agentRequest} onNavigate={select} visible={active === "agent"} /></div>}
+            {store?.journeys && <div className={active === "journeys" ? "" : "hidden"}><CustomerJourneysPanel visible={active === "journeys"} incoming={journeyRequest} /></div>}
             {store?.profiles && <div className={active === "profiles" ? "" : "hidden"}><ProfilesPanel visible={active === "profiles"} /></div>}
           </>}
         </main>

@@ -8,7 +8,7 @@ const date = value => value && Number.isFinite(new Date(value).getTime()) ? new 
 const number = n => Number(n || 0).toLocaleString('he-IL');
 const url = value => { try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) ? u.href : null; } catch { return null; } };
 const reason = value => ({ no_results: 'לא נמצאו תוצאות', out_of_stock: 'אזל מהמלאי', non_literal: 'בקשת ייעוץ', consultative: 'בקשת ייעוץ' }[value] || 'שיחה בחנות');
-export default function ConciergeManagementPanel({ section, visible }) { return section === 'instructions' ? <Instructions visible={visible} /> : <Conversations visible={visible} />; }
+export default function ConciergeManagementPanel({ section, visible, onNavigate }) { return section === 'instructions' ? <Instructions visible={visible} /> : <Conversations visible={visible} onNavigate={onNavigate} />; }
 
 function Instructions({ visible }) {
   const { request, mutate, ready } = useOptimizer();
@@ -36,8 +36,8 @@ function Instructions({ visible }) {
   </div>;
 }
 
-function Conversations({ visible }) {
-  const { request, ready } = useOptimizer();
+function Conversations({ visible, onNavigate }) {
+  const { request, ready, dashboard } = useOptimizer();
   const [days, setDays] = useState('30'), [content, setContent] = useState('all'), [input, setInput] = useState(''), [query, setQuery] = useState(''), [page, setPage] = useState(1), [reload, setReload] = useState(0);
   const [list, setList] = useState(null), [selected, setSelected] = useState(null), [detail, setDetail] = useState(null), [loading, setLoading] = useState(false), [detailLoading, setDetailLoading] = useState(false), [error, setError] = useState(''), [detailError, setDetailError] = useState('');
   const params = useMemo(() => new URLSearchParams({ days, content, query, page: String(page) }).toString(), [days, content, query, page]);
@@ -64,13 +64,13 @@ function Conversations({ visible }) {
         {list?.totalPages > 1 && <div className="p-3 flex items-center justify-between text-xs border-t border-slate-100"><button aria-label="עמוד קודם בשיחות" className="p-2 disabled:opacity-30" disabled={loading || page <= 1} onClick={() => setPage(p => p - 1)}><ChevronRight className="h-4 w-4" /></button><span>עמוד {number(page)} מתוך {number(list.totalPages)}</span><button aria-label="עמוד הבא בשיחות" className="p-2 disabled:opacity-30" disabled={loading || page >= list.totalPages} onClick={() => setPage(p => p + 1)}><ChevronLeft className="h-4 w-4" /></button></div>}
       </Card>
       <Card className="min-w-0 overflow-hidden">{detailLoading ? <p role="status" className="p-10 text-center text-sm text-slate-500">טוען את תוכן השיחה…</p> : detailError ? <p role="alert" className="p-5 text-sm text-rose-700">{detailError}</p> : !detail ? <p className="p-10 text-center text-sm text-slate-500">בחרו שיחה כדי לראות את פרטיה</p> : <>
-        <div className="px-5 py-4 border-b border-slate-100"><h3 className="font-semibold break-words">{detail.query || 'שיחת קונסיירז׳'}</h3><p className="text-xs text-slate-500 mt-1">{reason(detail.reason)} · התחילה {date(detail.createdAt)} · עודכנה {date(detail.updatedAt)}{detail.visitor?.device && <> · {deviceText(detail.visitor.device)}</>}</p>{detail.visitor && <Outcome outcome={detail.visitor.outcome} />}</div>
+        <div className="px-5 py-4 border-b border-slate-100"><h3 className="font-semibold break-words">{detail.query || 'שיחת קונסיירז׳'}</h3><p className="text-xs text-slate-500 mt-1">{reason(detail.reason)} · התחילה {date(detail.createdAt)} · עודכנה {date(detail.updatedAt)}{detail.visitor?.device && <> · {deviceText(detail.visitor.device)}</>}</p>{detail.visitor && !dashboard?.store?.journeys && <Outcome outcome={detail.visitor.outcome} />}{dashboard?.store?.journeys && onNavigate && <button className={`${buttonClass} mt-3`} onClick={() => onNavigate('journeys', null, { conversationId: selected })}>פתיחת מסע הסשן בפאנל</button>}</div>
         {!detail.hasTranscript ? <div className="p-6"><p className="text-sm font-medium text-slate-700">לשיחה הזו נשמרו נתוני פעילות בלבד</p><p className="text-sm text-slate-500 mt-2 leading-relaxed">טקסט ההודעות לא נשמר בגרסה שבה התקיימה השיחה, ולכן אין תמליל להצגה. לאחר עדכון מנוע החיפוש, שיחות חדשות נשמרות עם תוכן ההודעות והתשובות.</p></div> : <div className="p-4 md:p-6 space-y-5 max-h-[75dvh] overflow-y-auto" aria-label="תמליל שיחת הלקוח">{detail.transcript.map((turn, i) => <div key={i} className="space-y-3">
           {turn.opening ? <p className="text-xs text-center text-slate-400">פתיחה אוטומטית בעקבות החיפוש ״{turn.query || detail.query}״</p> : turn.message && <Bubble customer text={turn.message} />}
           {turn.reply && <Bubble text={turn.reply} />}
           {turn.products.length > 0 && <div className="flex flex-wrap gap-2">{turn.products.map((p, index) => { const link = url(p.url), picture = url(p.image); return <a key={`${p.id}-${index}`} href={link || undefined} target={link ? '_blank' : undefined} rel="noreferrer" className="flex gap-2 items-center rounded-xl border border-slate-200 p-2 bg-white text-xs max-w-[250px]">{picture && <img src={picture} loading="lazy" alt="" className="w-11 h-11 rounded-lg object-contain" />}<div className="min-w-0"><p className="font-medium break-words">{p.name || 'מוצר שהוצג'}</p>{p.price != null && <p className="text-slate-500 mt-1">{p.price} ₪</p>}</div></a>; })}</div>}
           {turn.error && <p className="text-xs text-rose-600">השיחה הסתיימה בשגיאה: {turn.error}</p>}{turn.interrupted && <p className="text-xs text-amber-700">התשובה הופסקה לפני שהושלמה</p>}{turn.at && <p className="text-[11px] text-slate-400 text-center">{date(turn.at)}</p>}
-        </div>)}{detail.legacy.map((m, i) => <Bubble key={i} customer={m.role === 'user'} text={m.text} />)}{detail.visitor && <Journey visitor={detail.visitor} />}</div>}
+        </div>)}{detail.legacy.map((m, i) => <Bubble key={i} customer={m.role === 'user'} text={m.text} />)}{detail.visitor && !dashboard?.store?.journeys && <Journey visitor={detail.visitor} />}</div>}
       </>}</Card>
     </div>
   </div>;

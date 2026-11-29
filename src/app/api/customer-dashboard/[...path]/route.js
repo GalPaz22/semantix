@@ -11,6 +11,7 @@ import { readStudioJson } from '/lib/studio-response';
 import { getDashboardCampaigns } from '/lib/dashboard-campaigns';
 import { getDashboardConcierge } from '/lib/dashboard-concierge';
 import { getConversationVisitor, withVisitor } from '/lib/dashboard-visitor';
+import { listDashboardJourneys, getDashboardJourney } from '/lib/dashboard-journeys';
 import { getSearchRecoverySnapshot } from '/lib/dashboard-search-recovery';
 import { getDashboardProfiles, profilesEnabled } from '/lib/dashboard-profiles';
 import { publishSavedSearchRules } from '/lib/search-rule-publication';
@@ -60,6 +61,13 @@ async function handle(request, { params }) {
     if (path === 'dashboard' && access.mode === 'analytics-only') {
       const { name, site } = takeoverStore(user.dbName);
       return NextResponse.json({ store: { dbName: user.dbName, name, site, active: true }, access, report: null }, { headers: { 'cache-control': 'private, no-store' } });
+    }
+    if (path === 'dashboard/journeys' || path.startsWith('dashboard/journeys/')) {
+      const data = path === 'dashboard/journeys'
+        ? await listDashboardJourneys(client, user.dbName, { days: incoming.searchParams.get('days') || '30', page: incoming.searchParams.get('page') || '1', query: incoming.searchParams.get('query') || '' })
+        : await getDashboardJourney(client, user.dbName, path.slice('dashboard/journeys/'.length));
+      if (!data) return fail('המסע לא נמצא בחנות שלך', 404);
+      return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
     }
     const siblings = await users.find({ dbName: user.dbName }).project({ apiKey: 1 }).toArray();
     const keys = siblings.map(u => u.apiKey).filter(Boolean);
@@ -132,6 +140,7 @@ async function handle(request, { params }) {
     }
     if (path === 'dashboard' && response.ok && data.store) {
       data.store.profiles = profilesEnabled(user.dbName);
+      data.store.journeys = user.dbName === 'garmin';
       data.access = access;
       data.defaultDays = ['shipi', 'yashas-wood'].includes(user.dbName) ? 7 : 30;
     }
