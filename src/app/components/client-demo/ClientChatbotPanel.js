@@ -12,7 +12,7 @@ export default function ClientChatbotPanel({ request, visible, onNavigate }) {
   return <div dir="rtl">
     <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="ניהול הצ׳אטבוט">{tabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => choose(t.id)} className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm border transition ${tab === t.id ? 'bg-white border-indigo-200 text-indigo-700 shadow-sm font-semibold' : 'border-transparent text-slate-500 hover:bg-white'}`}><t.icon className="h-4 w-4" />{t.label}</button>)}</div>
     <div className={tab === 'assistant' ? '' : 'hidden'}><SearchAgentPanel request={request} visible={visible && tab === 'assistant'} onNavigate={onNavigate} /></div>
-    <div className={tab === 'conversations' ? '' : 'hidden'}><ConciergeManagementPanel section="conversations" visible={visible && tab === 'conversations'} /></div>
+    <div className={tab === 'conversations' ? '' : 'hidden'}><ConciergeManagementPanel section="conversations" onNavigate={onNavigate} visible={visible && tab === 'conversations'} /></div>
     <div className={tab === 'instructions' ? '' : 'hidden'}><ConciergeManagementPanel section="instructions" visible={visible && tab === 'instructions'} /></div>
   </div>;
 }
