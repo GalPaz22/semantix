@@ -64,15 +64,41 @@ function Conversations({ visible }) {
         {list?.totalPages > 1 && <div className="p-3 flex items-center justify-between text-xs border-t border-slate-100"><button aria-label="עמוד קודם בשיחות" className="p-2 disabled:opacity-30" disabled={loading || page <= 1} onClick={() => setPage(p => p - 1)}><ChevronRight className="h-4 w-4" /></button><span>עמוד {number(page)} מתוך {number(list.totalPages)}</span><button aria-label="עמוד הבא בשיחות" className="p-2 disabled:opacity-30" disabled={loading || page >= list.totalPages} onClick={() => setPage(p => p + 1)}><ChevronLeft className="h-4 w-4" /></button></div>}
       </Card>
       <Card className="min-w-0 overflow-hidden">{detailLoading ? <p role="status" className="p-10 text-center text-sm text-slate-500">טוען את תוכן השיחה…</p> : detailError ? <p role="alert" className="p-5 text-sm text-rose-700">{detailError}</p> : !detail ? <p className="p-10 text-center text-sm text-slate-500">בחרו שיחה כדי לראות את פרטיה</p> : <>
-        <div className="px-5 py-4 border-b border-slate-100"><h3 className="font-semibold break-words">{detail.query || 'שיחת קונסיירז׳'}</h3><p className="text-xs text-slate-500 mt-1">{reason(detail.reason)} · התחילה {date(detail.createdAt)} · עודכנה {date(detail.updatedAt)}</p></div>
+        <div className="px-5 py-4 border-b border-slate-100"><h3 className="font-semibold break-words">{detail.query || 'שיחת קונסיירז׳'}</h3><p className="text-xs text-slate-500 mt-1">{reason(detail.reason)} · התחילה {date(detail.createdAt)} · עודכנה {date(detail.updatedAt)}{detail.visitor?.device && <> · {deviceText(detail.visitor.device)}</>}</p>{detail.visitor && <Outcome outcome={detail.visitor.outcome} />}</div>
         {!detail.hasTranscript ? <div className="p-6"><p className="text-sm font-medium text-slate-700">לשיחה הזו נשמרו נתוני פעילות בלבד</p><p className="text-sm text-slate-500 mt-2 leading-relaxed">טקסט ההודעות לא נשמר בגרסה שבה התקיימה השיחה, ולכן אין תמליל להצגה. לאחר עדכון מנוע החיפוש, שיחות חדשות נשמרות עם תוכן ההודעות והתשובות.</p></div> : <div className="p-4 md:p-6 space-y-5 max-h-[75dvh] overflow-y-auto" aria-label="תמליל שיחת הלקוח">{detail.transcript.map((turn, i) => <div key={i} className="space-y-3">
           {turn.opening ? <p className="text-xs text-center text-slate-400">פתיחה אוטומטית בעקבות החיפוש ״{turn.query || detail.query}״</p> : turn.message && <Bubble customer text={turn.message} />}
           {turn.reply && <Bubble text={turn.reply} />}
           {turn.products.length > 0 && <div className="flex flex-wrap gap-2">{turn.products.map((p, index) => { const link = url(p.url), picture = url(p.image); return <a key={`${p.id}-${index}`} href={link || undefined} target={link ? '_blank' : undefined} rel="noreferrer" className="flex gap-2 items-center rounded-xl border border-slate-200 p-2 bg-white text-xs max-w-[250px]">{picture && <img src={picture} loading="lazy" alt="" className="w-11 h-11 rounded-lg object-contain" />}<div className="min-w-0"><p className="font-medium break-words">{p.name || 'מוצר שהוצג'}</p>{p.price != null && <p className="text-slate-500 mt-1">{p.price} ₪</p>}</div></a>; })}</div>}
-          {turn.error && <p className="text-xs text-rose-600">השיחה הסתיימה בשגיאה: {turn.error}</p>}{turn.stopped && <p className="text-xs text-amber-700">התשובה הופסקה לפני שהושלמה</p>}{turn.at && <p className="text-[11px] text-slate-400 text-center">{date(turn.at)}</p>}
-        </div>)}{detail.legacy.map((m, i) => <Bubble key={i} customer={m.role === 'user'} text={m.text} />)}</div>}
+          {turn.error && <p className="text-xs text-rose-600">השיחה הסתיימה בשגיאה: {turn.error}</p>}{turn.interrupted && <p className="text-xs text-amber-700">התשובה הופסקה לפני שהושלמה</p>}{turn.at && <p className="text-[11px] text-slate-400 text-center">{date(turn.at)}</p>}
+        </div>)}{detail.legacy.map((m, i) => <Bubble key={i} customer={m.role === 'user'} text={m.text} />)}{detail.visitor && <Journey visitor={detail.visitor} />}</div>}
       </>}</Card>
     </div>
   </div>;
 }
-function Bubble({ customer = false, text }) { return <div className={`flex ${customer ? 'justify-start' : 'justify-end'}`}><div className={`max-w-[90%] px-4 py-3 text-sm whitespace-pre-wrap break-words rounded-2xl leading-relaxed ${customer ? 'bg-indigo-600 text-white rounded-tr-sm' : 'bg-slate-50 border border-slate-200 text-slate-800 rounded-tl-sm'}`}><p className={`text-[11px] mb-1 ${customer ? 'text-indigo-100' : 'text-slate-400'}`}>{customer ? 'לקוח/ה' : 'הקונסיירז׳'}</p>{text}</div></div>; }
+function Bubble({ customer = false, text }) { return <div className={`flex ${customer ? 'justify-start' : 'justify-end'}`}><div className={`max-w-[90%] px-4 py-3 text-sm whitespace-pre-wrap break-words rounded-2xl leading-relaxed ${customer ? 'bg-indigo-600 text-white rounded-tr-sm' : 'bg-slate-50 border border-slate-200 text-slate-800 rounded-tl-sm'}`}><p className={`text-[11px] mb-1 ${customer ? 'text-indigo-100' : 'text-slate-400'}`}>{customer ? 'לקוח/ה' : 'הקונסיירז׳'}</p>{customer ? text : emphasized(text)}</div></div>; }
+// The store widget draws **names** in bold; so does the record of what it showed.
+function emphasized(text) { return String(text || '').split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => (/^\*\*[^*\n]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part)); }
+const deviceText = d => [d.type, d.system, d.browser].filter(Boolean).join(' · ');
+const shekels = n => `₪${Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
+function Outcome({ outcome }) {
+  const chip = (text, strong) => <span key={text} className={`rounded-full border px-2.5 py-1 text-[11px] ${strong ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>{text}</span>;
+  return <div className="flex flex-wrap gap-1.5 mt-2" aria-label="מה קרה אחרי השיחה">
+    {outcome.clickedShown ? chip('לחצו על מוצר מהשיחה', true) : outcome.clicked ? chip('לחצו על מוצר') : chip('לא נרשמה לחיצה על מוצר')}
+    {outcome.addedToCart ? chip('הוסיפו לסל', true) : !outcome.orders.length && chip('לא נוסף לסל')}
+    {outcome.checkout && !outcome.orders.length && chip('הגיעו לתשלום', true)}
+    {outcome.orders.length ? outcome.orders.map(o => chip(`רכשו${o.total ? ` ב־${shekels(o.total)}` : ''} · הזמנה ${o.orderId}${o.fromConversation ? ` · כולל מוצר מהשיחה${o.inCartBefore ? ' (היה בסל עוד לפניה)' : ''}` : ''}`, true)) : chip('לא נרשמה רכישה')}
+  </div>;
+}
+function stepText(step) {
+  if (step.kind === 'search') return `חיפוש: ״${step.query}״${step.empty ? ' (ללא תוצאות)' : ''}`;
+  if (step.kind === 'click') return `לחיצה על ${step.product || 'מוצר'}`;
+  if (step.kind === 'cart') return `הוספה לסל: ${step.product || 'מוצר'}`;
+  if (step.kind === 'checkout') return 'מעבר לתשלום';
+  return `רכישה${step.total ? ` ב־${shekels(step.total)}` : ''} · הזמנה ${step.orderId}${step.items?.length ? `: ${step.items.map(i => i.name).join(', ')}` : ''}`;
+}
+function Journey({ visitor }) {
+  return <section className="rounded-2xl border border-slate-200 p-4"><h4 className="text-sm font-semibold">המסע באתר</h4><p className="text-[11px] text-slate-400 mt-1">מחצי שעה לפני השיחה ועד שבוע אחריה, מאותו דפדפן. פעולות ממכשיר אחר לא מופיעות.</p>
+    {!visitor.steps.length ? <p className="text-xs text-slate-500 mt-3">לא נרשמו פעולות נוספות.</p> : <ol className="mt-3 space-y-2">{visitor.steps.map((step, i) => <li key={i} className={`flex gap-3 text-xs ${step.beforeConversation ? 'text-slate-400' : 'text-slate-700'}`}><time className="shrink-0 tabular-nums text-slate-400">{date(step.at)}</time><span className="min-w-0 break-words">{url(step.url) ? <a className="underline" href={url(step.url)} target="_blank" rel="noreferrer">{stepText(step)}</a> : stepText(step)}{step.fromConversation && !step.beforeConversation && <span className="text-emerald-700"> · מוצר מהשיחה</span>}</span></li>)}</ol>}
+    {visitor.truncated && <p className="text-[11px] text-slate-400 mt-2">מוצגות 60 הפעולות הראשונות.</p>}
+  </section>;
+}
