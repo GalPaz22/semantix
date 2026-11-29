@@ -97,7 +97,7 @@ test('Garmin reader scopes its database and loads only product IDs and response 
       }; },
     };
   } };
-  assert.equal((await getDashboardConcierge(client, GARMIN_DB, window)).recommended.purchaseVisits, 1);
+  assert.equal((await getDashboardConcierge(client, GARMIN_DB, window, { verifyOrders: async (_client, ids) => ({ status: 'ok', orders: new Map(ids.map(id => [id, { paid: true, status: 'completed', cents: 10000, currency: 'ILS' }])) }) })).recommended.purchaseVisits, 1);
   assert.equal(await getDashboardConcierge(client, 'unrelated', window), null);
 });
 
@@ -180,4 +180,28 @@ test('unavailable tracking differs from zero attributed revenue', () => {
   assert.equal(summarizeGarminConcierge(rows, window).revenue, null);
   rows.checkout_events = [paid(90, { session_id: 'sess-unrelated', order_total: 100, currency: 'ILS' })];
   assert.deepEqual(summarizeGarminConcierge(rows, window).revenue, { orders: 0, measuredOrders: 0, missingOrders: 0, conflictingOrders: 0, totals: [] });
+});
+
+
+test('verified payment excludes failed and cancelled orders and uses net amounts after refunds', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)];
+  rows.checkout_events = [paid(3, { order_id: 'paid', order_total: 1000, currency: 'ILS' }), paid(4, { order_id: 'failed', order_total: 2000, currency: 'ILS' }), paid(5, { order_id: 'cancelled', order_total: 3000, currency: 'ILS' })];
+  const orderVerification = { status: 'ok', checkedAt: at(10).toISOString(), orders: new Map([
+    ['paid', { paid: true, status: 'completed', cents: 80000, currency: 'ILS' }],
+    ['failed', { paid: false, status: 'failed', cents: 200000, currency: 'ILS' }],
+    ['cancelled', { paid: false, status: 'cancelled', cents: 300000, currency: 'ILS' }],
+  ]) };
+  const r = summarizeGarminConcierge(rows, window, { orderVerification });
+  assert.equal(r.revenue.orders, 1); assert.equal(r.revenue.totals[0].amount, 800);
+  assert.equal(r.recommendedRevenue.totals[0].amount, 800);
+  assert.equal(r.followUp.revenue.orders, 1); assert.equal(r.paymentVerification.excludedOrders, 2);
+  assert.deepEqual(r.paymentVerification.excludedStatuses, { failed: 1, cancelled: 1 });
+});
+
+test('a visit containing only failed orders has no paid conversion; unavailable verification never becomes paid zero', () => {
+  const rows = fixture(); rows.concierge_conversations = [conversation(1)]; rows.checkout_events = [paid(3)];
+  const failed = summarizeGarminConcierge(rows, window, { orderVerification: { status: 'ok', orders: new Map([['order', { paid: false, status: 'failed' }]]) } });
+  assert.equal(failed.purchaseVisits, 0); assert.equal(failed.purchaseRate, 0); assert.equal(failed.revenue.orders, 0);
+  const unavailable = summarizeGarminConcierge(rows, window, { orderVerification: { status: 'unavailable' } });
+  assert.equal(unavailable.purchaseRate, null); assert.equal(unavailable.revenue, null); assert.equal(unavailable.followUp.revenue, null);
 });
