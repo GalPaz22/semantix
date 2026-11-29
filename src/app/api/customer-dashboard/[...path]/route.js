@@ -116,7 +116,7 @@ async function handle(request, { params }) {
     }
     const response = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120000) });
     const data = await readStudioJson(response);
-    if (response.ok && data.saved === true && ['dashboard/search-layout', 'dashboard/pins'].includes(path)) {
+    if (response.ok && data.saved === true && ['dashboard/search-layout', 'dashboard/pins'].includes(path) && !(data.published === true && data.activation === 'automatic')) {
       Object.assign(data, await publishSavedSearchRules(client, user.dbName));
     }
     // One conversation: add the shopper's device and what their session did around it. The transcript is shown even
