@@ -10,6 +10,7 @@ import { optimizerServiceConfig } from '/lib/optimizer-config';
 import { readStudioJson } from '/lib/studio-response';
 import { getDashboardCampaigns } from '/lib/dashboard-campaigns';
 import { getDashboardConcierge } from '/lib/dashboard-concierge';
+import { getConversationVisitor, withVisitor } from '/lib/dashboard-visitor';
 import { getSearchRecoverySnapshot } from '/lib/dashboard-search-recovery';
 import { getDashboardProfiles, profilesEnabled } from '/lib/dashboard-profiles';
 import { publishSavedSearchRules } from '/lib/search-rule-publication';
@@ -117,6 +118,13 @@ async function handle(request, { params }) {
     const data = await readStudioJson(response);
     if (response.ok && data.saved === true && ['dashboard/search-layout', 'dashboard/pins'].includes(path)) {
       Object.assign(data, await publishSavedSearchRules(client, user.dbName));
+    }
+    // One conversation: add the shopper's device and what their session did around it. The transcript is shown even
+    // when these reads fail.
+    if (method === 'GET' && response.ok && parts.length === 3 && parts[0] === 'concierge' && parts[1] === 'conversations') {
+      const found = await getConversationVisitor(client, user.dbName, decodeURIComponent(parts[2]))
+        .catch((error) => { console.warn('[concierge visitor]', error.message); return null; });
+      Object.assign(data, withVisitor(data, found));
     }
     if (path === 'dashboard' && response.ok && data.report) {
       data.report.concierge = await getDashboardConcierge(client, user.dbName, data.report.window);
