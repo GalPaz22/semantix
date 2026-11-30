@@ -3,10 +3,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Save, RefreshCw, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, PageHeader } from './ui';
 import { useOptimizer, buttonClass } from './OptimizerContext';
+import ConciergeTranscript, { safeUrl as url } from './ConciergeTranscript';
 const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-400 disabled:opacity-50';
 const date = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' }) : '—';
 const number = n => Number(n || 0).toLocaleString('he-IL');
-const url = value => { try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) ? u.href : null; } catch { return null; } };
 const reason = value => ({ no_results: 'לא נמצאו תוצאות', out_of_stock: 'אזל מהמלאי', non_literal: 'בקשת ייעוץ', consultative: 'בקשת ייעוץ' }[value] || 'שיחה בחנות');
 export default function ConciergeManagementPanel({ section, visible, onNavigate }) { return section === 'instructions' ? <Instructions visible={visible} /> : <Conversations visible={visible} onNavigate={onNavigate} />; }
 
@@ -65,19 +65,11 @@ function Conversations({ visible, onNavigate }) {
       </Card>
       <Card className="min-w-0 overflow-hidden">{detailLoading ? <p role="status" className="p-10 text-center text-sm text-slate-500">טוען את תוכן השיחה…</p> : detailError ? <p role="alert" className="p-5 text-sm text-rose-700">{detailError}</p> : !detail ? <p className="p-10 text-center text-sm text-slate-500">בחרו שיחה כדי לראות את פרטיה</p> : <>
         <div className="px-5 py-4 border-b border-slate-100"><h3 className="font-semibold break-words">{detail.query || 'שיחת קונסיירז׳'}</h3><p className="text-xs text-slate-500 mt-1">{reason(detail.reason)} · התחילה {date(detail.createdAt)} · עודכנה {date(detail.updatedAt)}{detail.visitor?.device && <> · {deviceText(detail.visitor.device)}</>}</p>{detail.visitor && !dashboard?.store?.journeys && <Outcome outcome={detail.visitor.outcome} />}{dashboard?.store?.journeys && onNavigate && <button className={`${buttonClass} mt-3`} onClick={() => onNavigate('journeys', null, { conversationId: selected })}>מה קרה אחרי השיחה</button>}</div>
-        {!detail.hasTranscript ? <div className="p-6"><p className="text-sm font-medium text-slate-700">לשיחה הזו נשמרו נתוני פעילות בלבד</p><p className="text-sm text-slate-500 mt-2 leading-relaxed">טקסט ההודעות לא נשמר בגרסה שבה התקיימה השיחה, ולכן אין תמליל להצגה. לאחר עדכון מנוע החיפוש, שיחות חדשות נשמרות עם תוכן ההודעות והתשובות.</p></div> : <div className="p-4 md:p-6 space-y-5 max-h-[75dvh] overflow-y-auto" aria-label="תמליל שיחת הלקוח">{detail.transcript.map((turn, i) => <div key={i} className="space-y-3">
-          {turn.opening ? <p className="text-xs text-center text-slate-400">פתיחה אוטומטית בעקבות החיפוש ״{turn.query || detail.query}״</p> : turn.message && <Bubble customer text={turn.message} />}
-          {turn.reply && <Bubble text={turn.reply} />}
-          {turn.products.length > 0 && <div className="flex flex-wrap gap-2">{turn.products.map((p, index) => { const link = url(p.url), picture = url(p.image); return <a key={`${p.id}-${index}`} href={link || undefined} target={link ? '_blank' : undefined} rel="noreferrer" className="flex gap-2 items-center rounded-xl border border-slate-200 p-2 bg-white text-xs max-w-[250px]">{picture && <img src={picture} loading="lazy" alt="" className="w-11 h-11 rounded-lg object-contain" />}<div className="min-w-0"><p className="font-medium break-words">{p.name || 'מוצר שהוצג'}</p>{p.price != null && <p className="text-slate-500 mt-1">{p.price} ₪</p>}</div></a>; })}</div>}
-          {turn.error && <p className="text-xs text-rose-600">השיחה הסתיימה בשגיאה: {turn.error}</p>}{turn.interrupted && <p className="text-xs text-amber-700">התשובה הופסקה לפני שהושלמה</p>}{turn.at && <p className="text-[11px] text-slate-400 text-center">{date(turn.at)}</p>}
-        </div>)}{detail.legacy.map((m, i) => <Bubble key={i} customer={m.role === 'user'} text={m.text} />)}{detail.visitor && !dashboard?.store?.journeys && <Journey visitor={detail.visitor} />}</div>}
+        {!detail.hasTranscript ? <div className="p-6"><p className="text-sm font-medium text-slate-700">לשיחה הזו נשמרו נתוני פעילות בלבד</p><p className="text-sm text-slate-500 mt-2 leading-relaxed">טקסט ההודעות לא נשמר בגרסה שבה התקיימה השיחה, ולכן אין תמליל להצגה. לאחר עדכון מנוע החיפוש, שיחות חדשות נשמרות עם תוכן ההודעות והתשובות.</p></div> : <div className="p-4 md:p-6 space-y-5 max-h-[75dvh] overflow-y-auto" aria-label="תמליל שיחת הלקוח"><ConciergeTranscript detail={detail} />{detail.visitor && !dashboard?.store?.journeys && <Journey visitor={detail.visitor} />}</div>}
       </>}</Card>
     </div>
   </div>;
 }
-function Bubble({ customer = false, text }) { return <div className={`flex ${customer ? 'justify-start' : 'justify-end'}`}><div className={`max-w-[90%] px-4 py-3 text-sm whitespace-pre-wrap break-words rounded-2xl leading-relaxed ${customer ? 'bg-indigo-600 text-white rounded-tr-sm' : 'bg-slate-50 border border-slate-200 text-slate-800 rounded-tl-sm'}`}><p className={`text-[11px] mb-1 ${customer ? 'text-indigo-100' : 'text-slate-400'}`}>{customer ? 'לקוח/ה' : 'הקונסיירז׳'}</p>{customer ? text : emphasized(text)}</div></div>; }
-// The store widget draws **names** in bold; so does the record of what it showed.
-function emphasized(text) { return String(text || '').split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => (/^\*\*[^*\n]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part)); }
 const deviceText = d => [d.type, d.system, d.browser].filter(Boolean).join(' · ');
 const shekels = n => `₪${Number(n).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`;
 function Outcome({ outcome }) {

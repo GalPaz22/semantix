@@ -31,6 +31,14 @@ test('clicks, cart and paid purchase up to 24 hours after the concierge form one
   assert.ok(!JSON.stringify(result).includes('sess-browser'));
 });
 
+test('each conversation of a journey says what later happened to the products it presented', () => {
+  const second = conversation({ conversation_id: 'cnv_b', created_at: at(10), query: 'רצועה', transcript: [{ at: at(10), finished_at: at(10), products: [{ product_id: 7 }] }] });
+  const unrelated = conversation({ conversation_id: 'cnv_c', created_at: at(20), query: 'מטען', transcript: [{ at: at(20), finished_at: at(20), products: [{ product_id: 99 }] }] });
+  const result = buildConciergeImpact({ conversations: [unrelated, second, conversation()], clicks: [row(30, { product_id: 7 })], cart: [row(31, { product_id: 42 })], checkout: [] }, window);
+  assert.deepEqual(result.journeys[0].conversations.map(c => [c.id, c.highlight]), [['cnv_a', 'cart'], ['cnv_b', 'click'], ['cnv_c', null]]);
+  assert.deepEqual(result.journeys[0].clicked.map(p => p.productId), ['7']);
+});
+
 test('a purchase of a product that was not shown counts in the total only', () => {
   const result = build({ checkout: [order(5, { cart_items: [{ product_id: 9, product_name: 'תוכנית', quantity: 1 }] })] });
   assert.equal(result.revenue.all.orders, 1);
@@ -88,5 +96,5 @@ test('the reader limits events to concierge sessions, verifies only their orders
   assert.equal(result.counts.purchase, 1);
   assert.equal(result.journeys.length, 1);
   assert.equal(result.focused.orders[0].amount, 1234);
-  assert.equal(result.journeys[0].conversationIds, undefined);
+  assert.deepEqual(result.journeys[0].conversations, [{ id: 'cnv_a', at: at(0).toISOString(), query: 'שעון לריצה', highlight: 'purchase' }]);
 });
