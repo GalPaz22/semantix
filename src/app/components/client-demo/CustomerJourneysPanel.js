@@ -1,8 +1,9 @@
 'use client'
-import React, { useEffect, useState } from 'react';
-import { RefreshCw, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, ChevronLeft, ChevronRight, Check, MessageSquare } from 'lucide-react';
 import { Card, PageHeader, Segmented } from './ui';
 import { useOptimizer, buttonClass } from './OptimizerContext';
+import JourneyConversation from './JourneyConversation';
 
 const number = value => value == null ? '—' : Number(value).toLocaleString('he-IL');
 const money = (amount, currency) => amount == null || !currency ? '—' : new Intl.NumberFormat('he-IL', { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
@@ -77,7 +78,7 @@ const stepText = step => {
   return step.order.paid ? `רכישה ששולמה: ${money(step.order.amount, step.order.currency)}` : `הזמנה ${step.order.orderId}: ${statuses[step.order.status] || 'לא שולמה'}`;
 };
 
-export function JourneyCard({ journey }) {
+export function JourneyCard({ journey, onOpenConversation }) {
   const paid = journey.orders.filter(o => o.paid);
   const unpaid = journey.orders.filter(o => !o.paid);
   const total = {};
@@ -97,6 +98,7 @@ export function JourneyCard({ journey }) {
         {unpaid.map(o => <p key={o.orderId} className="mt-2 text-xs text-amber-700">הזמנה {o.orderId}: {statuses[o.status] || 'לא שולמה'}</p>)}
       </div>
     </div>
+    {onOpenConversation && journey.conversations.length > 0 && <button type="button" className={`${buttonClass} mt-4 w-full sm:w-auto`} onClick={() => onOpenConversation(journey)}><MessageSquare className="h-4 w-4" />{journey.conversations.length > 1 ? `לצפייה בשיחות (${number(journey.conversations.length)})` : 'לצפייה בשיחה'}</button>}
     <details className="mt-3 text-sm"><summary className="cursor-pointer text-xs text-slate-500">לפי סדר הזמנים</summary>
       <ol className="mt-3 space-y-2 border-r-2 border-slate-100 pr-4">{journey.steps.map((step, i) => <li key={i} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3"><time className="text-xs leading-6 text-slate-400 tabular-nums">{dateTime(step.at)}</time><span className="break-words text-slate-700">{stepText(step)}</span></li>)}</ol>
       {journey.truncated && <p className="mt-2 text-xs text-slate-400">מוצגות הפעולות האחרונות.</p>}
@@ -124,7 +126,8 @@ export default function CustomerJourneysPanel(props) {
 }
 
 export function CustomerJourneysWorkspace({ visible, incoming, request, ready }) {
-  const [range, setRange] = useState('all'), [view, setView] = useState('purchase'), [tab, setTab] = useState('journeys'), [shownOnly, setShownOnly] = useState(false), [page, setPage] = useState(1);
+  const [range, setRange] = useState('all'), [view, setView] = useState('purchase'), [tab, setTab] = useState('journeys'), [shownOnly, setShownOnly] = useState(true), [page, setPage] = useState(1);
+  const [talk, setTalk] = useState(null);
   const [conversation, setConversation] = useState(null), [reload, setReload] = useState(0);
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('');
   useEffect(() => { const id = new URLSearchParams(window.location.search).get('journey'); if (id) setConversation(id); }, []);
@@ -141,6 +144,7 @@ export function CustomerJourneysWorkspace({ visible, incoming, request, ready })
     return () => controller.abort();
   }, [visible, ready, request, range, view, page, shownOnly, conversation, reload]);
   const changeRange = value => { setRange(value); setPage(1); setData(null); };
+  const closeTalk = useCallback(() => setTalk(null), []);
   const closeFocus = () => {
     setConversation(null);
     const url = new URL(window.location.href); url.searchParams.delete('journey'); window.history.replaceState(null, '', url.pathname + url.search);
@@ -156,18 +160,17 @@ export function CustomerJourneysWorkspace({ visible, incoming, request, ready })
     {!current ? !error && <Card className="p-10 text-center text-sm text-slate-500"><p role="status">מחשב את הנתונים ומאמת תשלומים…</p></Card> : <div className="space-y-4">
       {conversation && <section className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/50 p-3 sm:p-4">
         <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-semibold">מה קרה אחרי השיחה שנבחרה</h2><button type="button" className="text-sm font-medium text-indigo-700" onClick={closeFocus}>סגירה</button></div>
-        {current.focused ? <JourneyCard journey={current.focused} /> : <p className="text-sm text-slate-600">{loading ? 'טוען…' : 'לשיחה הזו אין פעילות שאפשר לקשר לגולש.'}</p>}
+        {current.focused ? <JourneyCard journey={current.focused} onOpenConversation={setTalk} /> : <p className="text-sm text-slate-600">{loading ? 'טוען…' : 'לשיחה הזו אין פעילות שאפשר לקשר לגולש.'}</p>}
       </section>}
       {current.revenue ? <Money revenue={current.revenue} /> : <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">לא ניתן לאמת כרגע תשלומים במערכת ההזמנות, ולכן סכומים ורכישות אינם מוצגים. נסו לרענן.</p>}
-      <Funnel data={current} />
       <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
-        <Segmented options={[{ id: 'journeys', label: 'מסעות לקוח' }, { id: 'products', label: 'לפי מוצר' }]} value={tab} onChange={setTab} />
-        <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shownOnly} onChange={e => { setShownOnly(e.target.checked); setPage(1); }} />רק מוצרים שהוצגו בקונסיירז׳</label>
+        <Segmented options={[{ id: 'journeys', label: 'רכישות, עגלה וקליקים' }, { id: 'products', label: 'לפי מוצר' }, { id: 'summary', label: 'סיכום' }]} value={tab} onChange={setTab} />
+        {tab !== 'summary' && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={shownOnly} onChange={e => { setShownOnly(e.target.checked); setPage(1); }} />רק מוצרים שהוצגו בקונסיירז׳</label>}
       </div>
-      {tab === 'products' ? <Products products={current.products} shownOnly={shownOnly} /> : <>
+      {tab === 'summary' ? <Funnel data={current} /> : tab === 'products' ? <Products products={current.products} shownOnly={shownOnly} /> : <>
         <Segmented size="sm" options={views} value={view} onChange={v => { setView(v); setPage(1); }} />
         <div className={`space-y-3 ${stale ? 'opacity-50' : ''}`} aria-busy={loading}>
-          {current.journeys.map(journey => <JourneyCard key={journey.id} journey={journey} />)}
+          {current.journeys.map(journey => <JourneyCard key={journey.id} journey={journey} onOpenConversation={setTalk} />)}
           {!current.journeys.length && <Card className="p-8 text-center text-sm text-slate-500">{view === 'purchase' && !current.revenue ? 'הרכישות יוצגו אחרי אימות התשלומים' : 'לא נמצאו מסעות כאלה בטווח שנבחר'}</Card>}
         </div>
         {current.totalPages > 1 && <div className="flex items-center justify-center gap-4 text-sm"><button type="button" aria-label="עמוד קודם" disabled={current.page <= 1 || loading} onClick={() => setPage(current.page - 1)} className="p-2 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><span>{number(current.page)} מתוך {number(current.totalPages)}</span><button type="button" aria-label="עמוד הבא" disabled={current.page >= current.totalPages || loading} onClick={() => setPage(current.page + 1)} className="p-2 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>}
@@ -178,5 +181,6 @@ export function CustomerJourneysWorkspace({ visible, incoming, request, ready })
         <p>עודכן {dateTime(current.generatedAt)}</p>
       </details>
     </div>}
+    {visible && talk && <JourneyConversation key={talk.id} journey={talk} request={request} onClose={closeTalk} />}
   </div>;
 }
