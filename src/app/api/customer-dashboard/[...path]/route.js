@@ -133,7 +133,8 @@ async function handle(request, { params }) {
       Object.assign(data, withVisitor(data, found));
     }
     if (path === 'dashboard' && response.ok && data.report) {
-      data.report.concierge = await getDashboardConcierge(client, user.dbName, data.report.window);
+      // Garmin's analytics page links to the concierge impact screen, which loads its own figures.
+      if (user.dbName !== 'garmin') data.report.concierge = await getDashboardConcierge(client, user.dbName, data.report.window);
       data.report.searchRecovery = getSearchRecoverySnapshot(user.dbName);
     }
     if (path === 'dashboard' && response.ok && data.store) {
