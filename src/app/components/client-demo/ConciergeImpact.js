@@ -1,7 +1,6 @@
 'use client'
 import { MessagesSquare, Users, ShoppingCart, ShoppingBag, Wallet } from 'lucide-react';
 import { Card } from './ui';
-import GarminConciergeImpact from './GarminConciergeImpact';
 
 const number = value => value == null ? '—' : value.toLocaleString('he-IL');
 const percent = value => value == null ? '—' : `${(value * 100).toLocaleString('he-IL', { maximumFractionDigits: 1 })}%`;
@@ -12,7 +11,6 @@ const money = revenue => !revenue ? '—' : revenue.orders === 0 ? '0' : revenue
 export default function ConciergeImpact({ data }) {
   if (!data) return null;
   if (data.status !== 'ok') return <Card className="mb-5 p-5"><h2 className="font-semibold">ביצועי הקונסיירז׳</h2><p role="status" className="mt-2 text-sm text-slate-500">נתוני הקונסיירז׳ אינם זמינים כרגע. נסו לרענן.</p></Card>;
-  if (data.dbName === 'garmin') return <GarminConciergeImpact data={data} />;
   const coverage = data.coverage;
   const revenue = data.revenue;
   const metrics = [
