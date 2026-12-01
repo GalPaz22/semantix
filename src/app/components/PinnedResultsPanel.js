@@ -148,7 +148,6 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
         if (i !== idx) return r;
         const terms = (r.query || '').split(',').map((t) => t.trim()).filter(Boolean);
         if (terms.some(value => value.toLowerCase() === term.toLowerCase())) return r;
-        if (r.ruleId && terms.length) return r;
         return { ...r, query: [...terms, term].join(', ') };
       })
     );
@@ -298,7 +297,7 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
     }
     const prepared = rules.map((rule, index) => {
       const pending = (termDrafts[index] || '').trim();
-      if (!pending || rule.ruleId) return rule;
+      if (!pending) return rule;
       const terms = [...new Set([...getTerms(rule), pending])];
       return { ...rule, query: terms.join(', ') };
     });
@@ -359,9 +358,9 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
             {title}
           </h2>
           <p className="text-gray-500 mt-1 max-w-2xl text-sm">
-            הגדירו ביטויי חיפוש, ובחרו אילו מוצרים יופיעו <b>ראשונים</b> עבורם. כשלקוח מחפש
-            ביטוי שמכיל את הביטוי שהגדרתם (למשל "שעון לנשים"), המוצרים שבחרתם יוצגו בראש
-            התוצאות בסדר שקבעתם, ואחריהם תוצאות החיפוש הרגילות.
+            הגדירו ביטויי חיפוש, ובחרו אילו מוצרים יופיעו <b>ראשונים</b> עבורם.
+            אפשר לצרף שאילתות נוספות לכל סידור קיים. כל הביטויים באותו כלל משתמשים באותו סדר מוצרים.
+            כללים לחיפוש מדויק יחולו על השאילתות הרשומות; בכללים חדשים גם חיפושים שמכילים את הביטוי יתאימו.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -444,7 +443,6 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
                     id={`term-input-${instanceId}-${idx}`}
                     aria-label={`ביטויי חיפוש לכלל ${idx + 1}`}
                     maxLength={200}
-                    disabled={!!rule.ruleId && getTerms(rule).length > 0}
                     type="text"
                     value={termDrafts[idx] || ''}
                     onChange={(e) => setTermDrafts((prev) => ({ ...prev, [idx]: e.target.value }))}
@@ -453,9 +451,18 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
                     placeholder={getTerms(rule).length ? 'הוספת מונח…' : 'למשל: שעון לנשים'}
                     className="flex-1 min-w-[120px] px-1 py-0.5 outline-none border-0 focus:ring-0 text-sm bg-transparent"
                   />
+                  <button
+                    type="button"
+                    aria-label={`הוסף שאילתה לכלל ${idx + 1}`}
+                    disabled={!(termDrafts[idx] || '').trim()}
+                    onClick={() => addTerm(idx, termDrafts[idx] || '')}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 disabled:opacity-30"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> הוספה
+                  </button>
                 </div>
                 <p className="text-[11px] text-gray-400 mt-1">
-                  {rule.ruleId ? 'כלל קיים לחיפוש מדויק. להסרת הביטוי לחצו על ×, ואז הזינו ביטוי חדש.' : 'הקלידו מונח ולחצו Enter או פסיק כדי להוסיף אותו לרשימה.'}
+                  {rule.ruleId ? 'הוסיפו שאילתות ולחצו Enter, פסיק או שמירה. כל שאילתה תחיל את אותו סידור בהתאמה מדויקת.' : 'הקלידו מונח ולחצו Enter או פסיק כדי להוסיף אותו לרשימה.'}
                 </p>
               </div>
               <label className="flex items-center gap-2 text-sm text-gray-600 mt-6 cursor-pointer">

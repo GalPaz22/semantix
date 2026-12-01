@@ -102,3 +102,34 @@ test('admin-style arrangement preserves query-specific exclusions when another r
  await saveDashboardMerchandising(f.client,{dbName:'store-a',actor:'owner',body:initial});
  assert.deepEqual(f.data['control_plane.rules'].find(r=>String(r._id)===String(id(20))).patch.excludedProductIds,[String(id(10))]);
 });
+
+
+test('adding and removing phrases on a saved arrangement retain shared product order and exclusions after reload',async()=>{
+ const f=fixture(),existing=f.data['control_plane.rules'][0];
+ existing.patch.excludedProductIds=[String(id(10))];
+ let view=await getDashboardMerchandising(f.client,'store-a');
+ view.pinnedResults[1].query='venu, Venu 2, שעון ספורט, VENU';
+ view=await saveDashboardMerchandising(f.client,{dbName:'store-a',actor:'owner',body:view});
+ const rule=f.data['control_plane.rules'].find(r=>String(r._id)===String(id(20)));
+ assert.equal(rule.merchantQuery,'venu');
+ assert.deepEqual(rule.condition,{mode:'queryMatch',patterns:['venu','venu 2','שעון ספורט'],matchType:'exact'});
+ assert.deepEqual(rule.patch.pinnedResults,['venu','venu 2','שעון ספורט'].map(query=>({query,productIds:[String(id(11))],enabled:true,matchType:'exact'})));
+ assert.deepEqual(rule.patch.excludedProductIds,[String(id(10))]);
+ assert.equal(view.pinnedResults[1].query,'venu, venu 2, שעון ספורט');
+ assert.equal(view.pinnedResults[1].ruleId,String(id(20)));
+ assert.deepEqual(view.pinnedResults[1].productIds,[String(id(11))]);
+ view.pinnedResults[1].query='venu 2, שעון ספורט';
+ await saveDashboardMerchandising(f.client,{dbName:'store-a',actor:'owner',body:view});
+ assert.deepEqual(rule.condition.patterns,['venu 2','שעון ספורט']);
+ assert.equal(rule.merchantQuery,'venu 2');
+ assert.equal(f.data['control_plane.rules'].filter(r=>r.dbName==='store-a'&&r.merchantQuery).length,1);
+});
+
+test('a phrase already assigned to another exact arrangement fails without any writes',async()=>{
+ const f=fixture();
+ f.data['control_plane.rules'].push({_id:id(23),dbName:'store-a',merchantQuery:'טופר',condition:{mode:'queryMatch',patterns:['טופר','מזרן'],matchType:'exact'},patch:{},status:'active'});
+ const view=await getDashboardMerchandising(f.client,'store-a'),before=clone(f.data);
+ view.pinnedResults[1].query='venu, מזרן';
+ await assert.rejects(()=>saveDashboardMerchandising(f.client,{dbName:'store-a',actor:'owner',body:view}),/כבר מופיע/);
+ assert.deepEqual(f.data,before);
+});
