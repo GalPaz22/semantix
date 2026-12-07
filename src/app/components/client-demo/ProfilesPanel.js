@@ -30,10 +30,28 @@ const CLICK_ORDER = ['add_to_cart', 'stock_check', 'contact', 'variation', 'comp
 const DEVICE = { mobile: 'נייד', tablet: 'טאבלט', desktop: 'מחשב' };
 const SOURCE_NAME = (s) => (s === 'direct' ? 'כניסה ישירה' : s);
 
+const TASTE_TITLE = { sport: 'ספורט', series: 'סדרות', type: 'מוצרים', feature: 'תכונות', colour: 'צבעים', material: 'חומרים', size: 'מידות', audience: 'למי' };
+// The row's one line: the strongest sport, series and colour.
+const tasteLine = (taste) => ['sport', 'series', 'colour'].map((d) => taste?.find((t) => t.dim === d)?.values[0]?.value).filter(Boolean);
+
+function Taste({ taste }) {
+  return <div className="mb-4 rounded-lg bg-slate-50 p-3">
+    <h5 className="mb-2 text-[11px] font-semibold text-slate-500">מה מעניין אותם</h5>
+    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{taste.map((t) => <div key={t.dim} className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-2">
+      <dt className="pt-0.5 text-xs text-slate-400">{TASTE_TITLE[t.dim] || t.dim}</dt>
+      <dd className="flex flex-wrap gap-1.5">{t.values.map((v) => <span key={v.value} title={`משקל ${v.weight}`}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${v.share >= 0.999 ? 'border-slate-900 font-semibold text-slate-900' : 'border-slate-200 text-slate-600'}`}>
+        {v.value}<span className="inline-block h-1 w-8 overflow-hidden rounded bg-slate-200"><span className="block h-full rounded bg-slate-700" style={{ width: `${Math.max(8, Math.round(v.share * 100))}%` }} /></span>
+      </span>)}</dd>
+    </div>)}</dl>
+  </div>;
+}
+
 function Browsing({ b }) {
   const clicks = CLICK_ORDER.filter((k) => b.clicks[k]);
   return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3">
     <h4 className="mb-2 text-xs font-semibold text-slate-500">גלישה באתר</h4>
+    {b.taste?.length > 0 && <Taste taste={b.taste} />}
     <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-700">
       <span><b className="tabular-nums">{duration(b.activeMs)}</b> זמן פעיל</span>
       <span><b className="tabular-nums">{fmt(b.visits)}</b> {b.visits === 1 ? 'ביקור' : 'ביקורים'}</span>
@@ -123,6 +141,7 @@ function ProfileRow({ profile }) {
         </div>
         <div className="mr-6 mt-0.5 flex flex-wrap gap-1">{profile.sources.map((s) => <span key={s} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{SOURCE[s] || s}</span>)}
           {profile.backInStock?.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700"><PackageCheck className="h-3 w-3" />{profile.backInStock.length === 1 ? 'מוצר שחיפשו חזר למלאי' : `${fmt(profile.backInStock.length)} מוצרים שחיפשו חזרו למלאי`}</span>}
+          {tasteLine(profile.browsing?.taste).length > 0 && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{tasteLine(profile.browsing.taste).join(' · ')}</span>}
           {profile.waiting?.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700"><Clock className="h-3 w-3" />{profile.waiting.length === 1 ? 'מחכה למוצר' : `מחכה ל-${fmt(profile.waiting.length)} מוצרים`}</span>}
         </div>
       </div>

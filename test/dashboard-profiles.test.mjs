@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browsingSummary, getDashboardProfiles, mergeIdentities, profileFilter, orderItems } from '../lib/dashboard-profiles.js';
+import { browsingSummary, tasteSummary, getDashboardProfiles, mergeIdentities, profileFilter, orderItems } from '../lib/dashboard-profiles.js';
 
 const at = (h) => new Date(Date.UTC(2026, 10, 16, h));
 
@@ -175,4 +175,18 @@ test('a profile carries its own sessions\' browsing only', async () => {
   assert.equal(p.browsing.activeMs, 60000);
   assert.equal(p.browsing.products[0].name, 'Forerunner 170');
   assert.ok(!JSON.stringify(p).includes('sess-a'));
+});
+
+test('taste: sessions add up, today\'s strength fades with time, noise stays out', () => {
+  const grown = (w, daysAfterEpoch) => w * 2 ** (daysAfterEpoch / 21);
+  const docs = [
+    { taste: { sport: { 'ריצה': grown(6, 0), 'גולף': grown(0.1, 0) }, colour: { 'לבן': grown(3, 0) } } },
+    { taste: { sport: { 'ריצה': grown(2, 0), 'רכיבה': grown(4, 0) }, unknown: { x: 9 } } },
+  ];
+  const t = tasteSummary(docs, Date.UTC(2026, 11, 1));
+  assert.deepEqual(t.map((d) => d.dim), ['sport', 'colour']);
+  assert.deepEqual(t[0].values.map((v) => [v.value, v.weight, v.share]), [['ריצה', 8, 1], ['רכיבה', 4, 0.5]]);
+  const later = tasteSummary(docs, Date.UTC(2026, 11, 22));
+  assert.equal(later[0].values[0].weight, 4, 'half after 21 days');
+  assert.deepEqual(tasteSummary([{}]), []);
 });
