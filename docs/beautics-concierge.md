@@ -60,6 +60,40 @@ truncated sources display an unavailable state instead of zero. No paid orders
 in the window yields an unavailable purchase rate. Results are cached for up to
 60 seconds, with bounded reads and no messages or shopper identifiers returned.
 
+## Conversation follow-up and corrections
+
+The conversations tab shows click, cart and purchase counts in each list row,
+with a chronological action log below the transcript. The frontend proxy enriches
+Studio history using only the authenticated store database; no Studio change or
+database migration is needed for this addition. Clicks come from `product_clicks`,
+carts from `cart`, and completed orders from `checkout_events`. WooCommerce carts
+and orders require the confirmed server sources described above. Other stores
+show recorded `add_to_cart` and `checkout_completed` events with an order ID.
+
+Actions after conversation activation belong to the most recently active
+conversation in the visit, including when another conversation is outside the
+current list page. Searches, turns, clicks, carts and checkouts bridge visit gaps;
+more than 30 minutes without activity ends attribution. Orders are deduplicated
+by order ID. The timeline displays at most 100 actions; counts include all loaded
+actions. Missing identity, unavailable reads and truncated sources are explicit,
+and missing stage collections show unavailable counts. The reads are scoped by
+session, projected, time-limited and capped at 20,000 rows per source. This is
+subsequent store activity, not direct chat interaction or causal conversion.
+
+**תיקון השיחה** and **תיקון התשובה הזו** open a dialog with the transcript and
+recommended products. A correction can target one turn or the entire conversation.
+`PUT concierge/conversations/:id/correction` saves the latest correction on the
+store's conversation record as `dashboard_correction`, together with a sanitized
+server-generated snapshot of its context, editor and timestamp. Context hashes,
+correction revisions and an atomic update protect against stale writes. The
+browser cannot supply or replace the saved context. Corrections are review notes;
+they do not automatically change live concierge instructions or original replies.
+
+UI fixture: start Next on port 3111 and run
+`node scripts/verify-concierge-review-ui.mjs`. It mocks all session/dashboard APIs,
+verifies stages, per-answer correction, failed-save draft retention, persistence,
+Escape handling and mobile dialog layout, without writing to production.
+
 ## Validation
 
 Frontend: `npm run test:optimizer` and `npm run build`.
