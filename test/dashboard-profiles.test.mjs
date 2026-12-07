@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getDashboardProfiles, mergeIdentities, profileFilter, orderItems } from '../lib/dashboard-profiles.js';
+import { browsingSummary, getDashboardProfiles, mergeIdentities, profileFilter, orderItems } from '../lib/dashboard-profiles.js';
 
 const at = (h) => new Date(Date.UTC(2026, 10, 16, h));
 
@@ -136,4 +136,43 @@ test('only Mano Vino shows the stock products and filters', async () => {
     assert.equal(page.total, 2, 'the filter is ignored');
     assert.deepEqual(page.profiles.map((p) => [p.backInStock, p.waiting]), [[[], []], [[], []]]);
   }
+});
+
+const browsingDoc = (id, extra = {}) => ({
+  _id: id, session_id: id, last_seen: at(12), device: 'mobile', active_ms: 60000, pages: 3, visits: 1,
+  page_types: { product: 2, category: 1 },
+  products: { 80949: { name: 'Forerunner 170', price: 1499, views: 2, ms: 50000 }, 7: { name: 'רצועה 22 מ״מ', price: 249, views: 1, ms: 5000 } },
+  categories: { 'running-watches': { name: 'שעוני ריצה', views: 2, ms: 50000 } },
+  clicks: { add_to_cart: 1, nav: 2, gallery: 0 },
+  price_viewed: { sum: 1748, n: 2, min: 249, max: 1499 },
+  trail: [{ pv: 'a', at: at(11), t: 'category', p: '/c/', n: 'שעוני ריצה', ms: 8000, s: 40 }, { pv: 'b', at: at(12), t: 'product', p: '/product/fr170/', n: 'Forerunner 170', id: '80949', ms: 50000, s: 90 }],
+  visits_log: [{ at: at(11), ref: 'google.com', src: '', campaign: '', landing: '/c/', device: 'mobile' }],
+  recent_clicks: [{ k: 'variation', t: 'colour: black', at: at(12) }, { k: 'nav', t: 'שעונים', at: at(11) }],
+  ...extra,
+});
+
+test('browsing from several sessions merges into one summary: time, top products, prices, clicks, trail', () => {
+  const b = browsingSummary([browsingDoc('s1'), browsingDoc('s2', { last_seen: at(13), device: 'desktop', products: { 80949: { name: 'Forerunner 170', views: 1, ms: 10000 } }, price_viewed: { sum: 1499, n: 1, min: 1499, max: 1499 }, trail: [{ pv: 'c', at: at(13), t: 'home', p: '/', n: 'Garmin', ms: 3000, s: 10 }], visits_log: [{ at: at(13), src: 'newsletter', campaign: 'dec' }], recent_clicks: [] })]);
+  assert.equal(b.activeMs, 120000);
+  assert.equal(b.pages, 6);
+  assert.equal(b.visits, 2);
+  assert.equal(b.device, 'desktop');
+  assert.deepEqual(b.products.map((p) => [p.name, p.views, p.ms]), [['Forerunner 170', 3, 60000], ['רצועה 22 מ״מ', 1, 5000]]);
+  assert.deepEqual(b.priceRange, { min: 249, max: 1499, avg: 1082 });
+  assert.deepEqual(b.clicks, { add_to_cart: 2, nav: 4 });
+  assert.equal(b.trail[0].type, 'home');
+  assert.equal(b.visitsLog[0].source, 'newsletter');
+  assert.deepEqual(b.keyClicks.map((c) => c.label), ['colour: black']);
+  assert.equal(browsingSummary([]), null);
+});
+
+test('a profile carries its own sessions\' browsing only', async () => {
+  const client = fakeClient({
+    session_identities: [{ session_id: 'sess-a', email: 'dana@example.com', source: 'order', created_at: at(9), updated_at: at(10) }],
+    visitor_profiles: [browsingDoc('sess-a'), browsingDoc('sess-x', { active_ms: 999999 })],
+  });
+  const [p] = (await getDashboardProfiles(client, 'garmin', {})).profiles;
+  assert.equal(p.browsing.activeMs, 60000);
+  assert.equal(p.browsing.products[0].name, 'Forerunner 170');
+  assert.ok(!JSON.stringify(p).includes('sess-a'));
 });

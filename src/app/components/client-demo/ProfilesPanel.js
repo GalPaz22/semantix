@@ -1,6 +1,6 @@
 'use client'
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronLeft, Mail, Phone, Search, ShoppingBag, MessageSquare, MousePointerClick, ShoppingCart, PackageCheck, Clock } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Mail, Phone, Search, ShoppingBag, MessageSquare, MousePointerClick, ShoppingCart, PackageCheck, Clock, Timer } from 'lucide-react';
 import { useOptimizer, useOptimizerResource, ResourceState } from './OptimizerContext';
 import { Card, CardHeader, fmt } from './ui';
 
@@ -16,6 +16,63 @@ const STOCK_FILTERS = [
   { id: 'waiting', label: 'מחכים למלאי', icon: Clock, empty: 'אין כרגע לקוחות שמחכים למוצר',
     on: 'border-amber-600 bg-amber-600 text-white', off: 'border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300' },
 ];
+
+// Browsing (plugin 1.4.6, visitors who accepted analytics cookies): time, products, pages and the clicks that matter.
+const duration = (ms) => {
+  const s = Math.round((ms || 0) / 1000);
+  if (s < 60) return `${s} שנ׳`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} דק׳` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} שע׳`;
+};
+const PAGE_TYPE = { home: 'דף הבית', product: 'מוצר', category: 'קטגוריה', search: 'חיפוש', cart: 'סל', checkout: 'קופה', thankyou: 'תודה', account: 'החשבון', page: 'עמוד', other: 'עמוד' };
+const CLICK = { add_to_cart: 'הוספה לסל', stock_check: 'בדיקת מלאי בסניף', contact: 'יצירת קשר', variation: 'בחירת צבע/מידה', compare: 'השוואה', wishlist: 'מועדפים', filter: 'סינון', info: 'מפרט/מידע', gallery: 'תמונות', product: 'מעבר למוצר', nav: 'תפריט', sort: 'מיון', outbound: 'קישור חיצוני', coupon: 'קופון' };
+const CLICK_ORDER = ['add_to_cart', 'stock_check', 'contact', 'variation', 'compare', 'wishlist', 'info', 'filter', 'gallery', 'product', 'nav', 'sort', 'outbound', 'coupon'];
+const DEVICE = { mobile: 'נייד', tablet: 'טאבלט', desktop: 'מחשב' };
+const SOURCE_NAME = (s) => (s === 'direct' ? 'כניסה ישירה' : s);
+
+function Browsing({ b }) {
+  const clicks = CLICK_ORDER.filter((k) => b.clicks[k]);
+  return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3">
+    <h4 className="mb-2 text-xs font-semibold text-slate-500">גלישה באתר</h4>
+    <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-700">
+      <span><b className="tabular-nums">{duration(b.activeMs)}</b> זמן פעיל</span>
+      <span><b className="tabular-nums">{fmt(b.visits)}</b> {b.visits === 1 ? 'ביקור' : 'ביקורים'}</span>
+      <span><b className="tabular-nums">{fmt(b.pages)}</b> עמודים</span>
+      {b.priceRange && <span>מחירים שנצפו <b className="tabular-nums">{shekel(b.priceRange.min)}–{shekel(b.priceRange.max)}</b> (ממוצע {shekel(b.priceRange.avg)})</span>}
+      {b.device && <span className="text-slate-500">{DEVICE[b.device] || b.device}</span>}
+    </div>
+    <div className="grid gap-4 md:grid-cols-3">
+      <div>
+        <h5 className="mb-1.5 text-[11px] font-semibold text-slate-400">המוצרים שהכי עניינו</h5>
+        {b.products.length ? <ul className="space-y-1">{b.products.map((p) => <li key={p.id} className="flex justify-between gap-2 text-[13px]">
+          <span className="truncate text-slate-800">{p.name}</span>
+          <span className="shrink-0 text-xs tabular-nums text-slate-500">{p.views > 1 ? `${fmt(p.views)} צפיות · ` : ''}{duration(p.ms)}</span>
+        </li>)}</ul> : <p className="text-xs text-slate-400">לא נצפו מוצרים</p>}
+        {b.categories.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{b.categories.map((c) => <span key={c.slug} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{c.name}</span>)}</div>}
+      </div>
+      <div>
+        <h5 className="mb-1.5 text-[11px] font-semibold text-slate-400">פעולות</h5>
+        {clicks.length ? <div className="flex flex-wrap gap-1.5">{clicks.map((k) => <span key={k} className={`rounded-full border px-2 py-0.5 text-xs ${['add_to_cart', 'stock_check', 'contact'].includes(k) ? 'border-slate-900 font-semibold text-slate-900' : 'border-slate-200 text-slate-600'}`}>{CLICK[k] || k} <span className="tabular-nums">{fmt(b.clicks[k])}</span></span>)}</div> : <p className="text-xs text-slate-400">אין פעולות</p>}
+        {b.keyClicks.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-slate-500">{b.keyClicks.slice(0, 6).map((c, i) => <li key={i}>{CLICK[c.kind] || c.kind}: {c.label}</li>)}</ul>}
+      </div>
+      <div>
+        <h5 className="mb-1.5 text-[11px] font-semibold text-slate-400">מאיפה הגיעו</h5>
+        {b.visitsLog.length ? <ul className="space-y-1 text-xs text-slate-600">{b.visitsLog.map((v, i) => <li key={i}>
+          <span className="font-medium text-slate-800">{SOURCE_NAME(v.source)}</span>{v.campaign && <> · {v.campaign}</>}{v.device && <> · {DEVICE[v.device] || v.device}</>}
+          <div className="text-slate-400">{dateTime(v.at)}</div>
+        </li>)}</ul> : <p className="text-xs text-slate-400">—</p>}
+      </div>
+    </div>
+    {b.trail.length > 0 && <details className="mt-3">
+      <summary className="cursor-pointer text-xs font-semibold text-slate-500">עמודים אחרונים ({fmt(b.trail.length)})</summary>
+      <ol className="mt-2 space-y-1">{b.trail.map((t, i) => <li key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-2 text-xs">
+        <span className="text-slate-400">{PAGE_TYPE[t.type] || t.type}</span>
+        <span className="truncate text-slate-700" title={t.path}>{t.name || t.path}</span>
+        <span className="tabular-nums text-slate-400">{duration(t.ms)}{t.scroll ? ` · ${t.scroll}%` : ''} · {dateTime(t.at)}</span>
+      </li>)}</ol>
+    </details>}
+  </section>;
+}
 
 function Stat({ icon: Icon, value, label }) {
   return <span className="inline-flex items-center gap-1 text-xs text-slate-500" title={label}><Icon className="h-3.5 w-3.5 text-slate-400" /><span className="tabular-nums text-slate-700">{fmt(value)}</span><span className="hidden xl:inline">{label}</span></span>;
@@ -79,6 +136,7 @@ function ProfileRow({ profile }) {
         <Stat icon={ShoppingCart} value={profile.activity.cart} label="הוספות לסל" />
         <Stat icon={MessageSquare} value={profile.activity.conversations} label="שיחות קונסיירז׳" />
         <Stat icon={ShoppingBag} value={profile.activity.orders} label="הזמנות" />
+        {profile.browsing && <span className="inline-flex items-center gap-1 text-xs text-slate-500" title="זמן פעיל באתר"><Timer className="h-3.5 w-3.5 text-slate-400" /><span className="tabular-nums text-slate-700">{duration(profile.browsing.activeMs)}</span><span className="hidden xl:inline">באתר</span></span>}
       </div>
       <div className="text-xs text-slate-400 md:text-left">
         {profile.revenue > 0 && <div className="text-[13px] font-semibold text-slate-900">{shekel(profile.revenue)}</div>}
@@ -87,6 +145,7 @@ function ProfileRow({ profile }) {
     </button>
     {open && <div className="grid gap-5 bg-white px-5 pb-5 md:grid-cols-3">
       {profile.backInStock?.length > 0 && <StockProducts title="חזרו למלאי" items={profile.backInStock} box="border-emerald-200 bg-emerald-50" heading="text-emerald-800" underline="decoration-emerald-300" />}
+      {profile.browsing && <Browsing b={profile.browsing} />}
       {profile.waiting?.length > 0 && <StockProducts title="מחכים לחזרה למלאי" items={profile.waiting} box="border-amber-200 bg-amber-50" heading="text-amber-800" underline="decoration-amber-300" />}
       <section>
         <h4 className="mb-2 text-xs font-semibold text-slate-500">חיפושים אחרונים</h4>
@@ -126,7 +185,7 @@ export default function ProfilesPanel({ visible }) {
   return <div className="space-y-4">
     <Card>
       <CardHeader title="פרופילי לקוחות"
-        subtitle="לקוחות שזוהו לפי הזמנה או חשבון רשום, עם החיפושים, השיחות וההזמנות שלהם. נאסף מהתקנת גרסה 1.4.0 של התוסף ואילך."
+        subtitle="לקוחות שזוהו לפי הזמנה או חשבון רשום, עם החיפושים, השיחות, ההזמנות והגלישה שלהם באתר. הגלישה באתר נאספת רק אצל מי שאישר עוגיות."
         right={<form onSubmit={submit} className="flex items-center gap-2">
           <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="חיפוש לפי שם, אימייל או טלפון"
             className="w-48 sm:w-64 max-w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" aria-label="חיפוש לקוח" />
