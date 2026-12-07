@@ -107,22 +107,29 @@ function Journey({ visitor }) {
 const outcomeStages = [{ kind: 'click', label: 'קליקים', icon: MousePointerClick }, { kind: 'cart', label: 'הוספות לסל', icon: ShoppingCart }, { kind: 'purchase', label: 'רכישות', icon: ShoppingBag }];
 function OutcomeSummary({ outcome, compact = false }) {
   if (outcome?.status !== 'ok') return <span className="mt-3 block text-xs text-slate-400">{outcome?.reason === 'missing_identity' ? 'אין מזהה ביקור לשיוך פעולות' : 'נתוני ההמשך אינם זמינים כרגע'}</span>;
-  return <div className={`mt-3 ${compact ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'}`} aria-label="המשך השיחה">{outcomeStages.map(({ kind, label, icon: Icon }) => {
-    const count = outcome.counts[kind];
+  return <div className="mt-3">{compact && <p className="mb-1.5 text-[11px] text-slate-500">מוצרים שהוצגו בשיחה</p>}<div className={compact ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-1 sm:grid-cols-3 gap-3'} aria-label="פעולות על מוצרים שהוצגו בשיחה">{outcomeStages.map(({ kind, label, icon: Icon }) => {
+    const count = outcome.recommendedCounts?.[kind];
     return <div key={kind} className={`flex items-center gap-1.5 rounded-lg ${compact ? 'px-2 py-1 text-[11px]' : 'border px-3 py-3 text-sm'} ${count > 0 ? 'border-emerald-100 bg-emerald-50 text-emerald-800' : 'border-slate-100 bg-slate-50 text-slate-500'}`}><Icon className="h-3.5 w-3.5 shrink-0" /><span>{count == null ? `${label}: לא זמין` : `${number(count)} ${label}`}</span></div>;
-  })}</div>;
+  })}</div></div>;
 }
 function ConversationFollowup({ outcome }) {
+  const matching = (outcome?.events || []).filter(event => event.relation === 'shown_product');
+  const additional = (outcome?.events || []).filter(event => event.relation !== 'shown_product');
   return <section aria-label="מה קרה בהמשך השיחה" className="border-t border-slate-100 p-5">
-    <h4 className="text-sm font-semibold">מה קרה בהמשך השיחה?</h4>
+    <h4 className="text-sm font-semibold">פעולות על מוצרים שהוצגו בשיחה</h4>
     <OutcomeSummary outcome={outcome} />
-    <p className="mt-3 text-xs leading-relaxed text-slate-500">פעולות שנקלטו בחנות אחרי פתיחת השיחה, באותו ביקור. פער של יותר מ־30 דקות מסיים ביקור; כשיש כמה שיחות, הפעולה משויכת לשיחה האחרונה שהייתה פעילה. אלו פעולות בביקור, כולל מוצרים מחוץ לשיחה.</p>
-    {outcome?.events?.length > 0 && <ol className="mt-4 space-y-3">{outcome.events.map((event, index) => {
-      const { icon: Icon } = outcomeStages.find(stage => stage.kind === event.kind);
-      return <li key={index} className="flex items-start gap-3 text-sm"><span className="rounded-full bg-slate-100 p-2 text-slate-500"><Icon className="h-3.5 w-3.5" /></span><div className="min-w-0"><p className="text-slate-700 break-words">{{ click: 'קליק על מוצר', cart: 'הוספה לסל', purchase: 'רכישה' }[event.kind]}{event.product ? ` · ${event.product}` : ''}{event.orderId ? ` · הזמנה ${event.orderId}` : ''}</p><time className="text-xs text-slate-400">{date(event.at)}</time></div></li>;
-    })}</ol>}
-    {outcome?.events?.length === 100 && <p className="mt-3 text-xs text-slate-400">מוצגות 100 הפעולות הראשונות. המונים כוללים את כל הפעולות שנקלטו.</p>}
+    <p className="mt-3 text-xs leading-relaxed text-slate-500">המונים כוללים רק פעולות על מוצרים שהקונסיירז׳ הציג לפני הפעולה, באותו ביקור. התאמה למוצר אינה מוכיחה שהקליק נעשה מתוך חלונית הקונסיירז׳. פער של יותר מ־30 דקות מסיים ביקור.</p>
+    {outcome?.status === 'ok' && <p className={`mt-2 text-xs ${outcome.directClicks > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>{outcome.directClicks > 0 ? `תועדו ${number(outcome.directClicks)} קליקים ישירים מתוך הקונסיירז׳.` : 'אין תיעוד ישיר של קליק מתוך הקונסיירז׳; מקור הקליק אינו ידוע.'}</p>}
+    <OutcomeTimeline events={matching} />
+    {additional.length > 0 && <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4"><summary className="cursor-pointer text-sm font-medium text-slate-600">פעילות נוספת באותו ביקור</summary><p className="mt-2 text-xs leading-relaxed text-slate-500">פעולות שלא הוכחה להן התאמה למוצר שהוצג קודם בשיחה. הן אינן נכללות במונים של מוצרי השיחה.</p><OutcomeTimeline events={additional} /></details>}
+    {outcome?.events?.length === 100 && <p className="mt-3 text-xs text-slate-400">מוצגות 100 הפעולות הראשונות בביקור. המונים כוללים את כל הפעולות שנקלטו.</p>}
   </section>;
+}
+function OutcomeTimeline({ events }) {
+  return events.length > 0 && <ol className="mt-4 space-y-3">{events.map((event, index) => {
+      const { icon: Icon } = outcomeStages.find(stage => stage.kind === event.kind);
+      return <li key={index} className="flex items-start gap-3 text-sm"><span className="rounded-full bg-slate-100 p-2 text-slate-500"><Icon className="h-3.5 w-3.5" /></span><div className="min-w-0"><p className="text-slate-700 break-words">{{ click: 'קליק על מוצר', cart: 'הוספה לסל', purchase: 'רכישה' }[event.kind]}{event.product ? ` · ${event.product}` : ''}{event.orderId ? ` · הזמנה ${event.orderId}` : ''}</p><p className={`mt-1 text-[11px] ${event.relation === 'shown_product' ? 'text-emerald-700' : 'text-slate-500'}`}>{{ shown_product: 'מוצר שהוצג בשיחה · מקור הפעולה לא נמדד', other_product: 'מוצר שלא הוצג בשיחה לפני הפעולה', unknown_product: 'אין מספיק מידע להתאמה למוצרי השיחה' }[event.relation] || 'אין מספיק מידע להתאמה למוצרי השיחה'}</p><time className="text-xs text-slate-400">{date(event.at)}</time></div></li>;
+    })}</ol>;
 }
 function CorrectionDialog({ conversation, onClose, onSaved }) {
   const { request } = useOptimizer();

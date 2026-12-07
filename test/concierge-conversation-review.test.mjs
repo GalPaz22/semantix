@@ -52,6 +52,75 @@ test('timeline is bounded while counts include every event', () => {
   assert.equal(result.events.length, 100);
 });
 
+test('the screenshot case: a Cirqa click and cart do not count toward the Venu and fenix recommendations', () => {
+  const rows = fixture();
+  rows.concierge_conversations = [conversation('a', 1, { transcript: [{ at: time(1), products: [{ product_id: 'venu' }, { product_id: 'fenix' }] }] })];
+  rows.product_clicks = [event(2, { product_id: 'cirqa-small', product_name: 'Cirqa S-M' })];
+  rows.cart = [event(3, { product_id: 'cirqa-large', product_name: 'Cirqa L-XL' })];
+  const result = conversationOutcomes(rows, ['a']).get('a');
+  assert.deepEqual(result.counts, { click: 1, cart: 1, purchase: 0 });
+  assert.deepEqual(result.recommendedCounts, { click: 0, cart: 0, purchase: 0 });
+  assert.deepEqual(result.events.map(e => e.relation), ['other_product', 'other_product']);
+  assert.equal(result.directClicks, null);
+});
+
+test('matching products need to have been shown before the action; product matches do not prove chat clicks', () => {
+  const rows = fixture();
+  rows.concierge_conversations = [conversation('a', 1, { transcript: [{ at: time(1), finished_at: time(5), products: [{ product_id: 123 }] }] })];
+  rows.product_clicks = [event(2, { product_id: '123' }), event(6, { product_id: '123' })];
+  rows.cart = [event(7, { product_id: '123' })];
+  rows.checkout_events = [paid(8, { cart_items: [{ product_id: 'other' }] }), paid(9, { order_id: 'mixed', cart_items: [{ product_id: 'other' }, { product_id: 123 }] })];
+  const result = conversationOutcomes(rows, ['a']).get('a');
+  assert.deepEqual(result.recommendedCounts, { click: 1, cart: 1, purchase: 1 });
+  assert.deepEqual(result.events.map(e => e.relation), ['other_product', 'shown_product', 'shown_product', 'other_product', 'shown_product']);
+  assert.equal(result.directClicks, null);
+});
+
+test('another conversation cannot inherit product recommendations from an older conversation in the visit', () => {
+  const rows = fixture();
+  rows.concierge_conversations = [
+    conversation('a', 1, { transcript: [{ at: time(1), products: [{ product_id: 'venu' }] }] }),
+    conversation('b', 3, { transcript: [{ at: time(3), products: [{ product_id: 'fenix' }] }] }),
+  ];
+  rows.product_clicks = [event(4, { product_id: 'venu' })];
+  const result = conversationOutcomes(rows, ['a', 'b']);
+  assert.equal(result.get('a').recommendedCounts.click, 0);
+  assert.equal(result.get('b').recommendedCounts.click, 0);
+  assert.equal(result.get('b').events[0].relation, 'other_product');
+});
+
+test('missing product IDs or transcript evidence cannot become a measured zero for recommended conversions', () => {
+  const rows = fixture();
+  rows.concierge_conversations = [conversation('a', 1, { transcript: [{ at: time(1), products: [{ product_id: 'venu' }] }] })];
+  rows.product_clicks = [event(2, { product_name: 'venu' })];
+  rows.checkout_events = [paid(3)];
+  let result = conversationOutcomes(rows, ['a']).get('a');
+  assert.equal(result.recommendedCounts.click, null);
+  assert.equal(result.recommendedCounts.purchase, null);
+  assert.ok(result.events.every(e => e.relation === 'unknown_product'));
+  rows.checkout_events = [paid(4, { cart_items: [{ product_id: 'other' }, { product_name: 'unidentified' }] })];
+  result = conversationOutcomes(rows, ['a']).get('a');
+  assert.equal(result.recommendedCounts.purchase, null);
+  assert.equal(result.events.at(-1).relation, 'unknown_product');
+  rows.concierge_conversations = [conversation('a', 1)];
+  result = conversationOutcomes(rows, ['a']).get('a');
+  assert.deepEqual(result.recommendedCounts, { click: null, cart: null, purchase: null });
+});
+
+test('only explicit conversation feedback proves a direct chat click, independently of store product clicks', () => {
+  const rows = fixture();
+  rows.concierge_conversations = [conversation('a', 1, { transcript: [], feedback: [
+    { event: 'opened', at: time(1) },
+    { event: 'product_click', product_id: 'venu', at: time(3) },
+    { event: 'product_click', product_id: 'venu', at: time(3) },
+    { event: 'product_click', product_id: 'venu', at: time(0) },
+    { event: 'product_click', product_id: 'venu', at: time(10) },
+  ] })];
+  const result = conversationOutcomes(rows, ['a'], { now: +time(5) }).get('a');
+  assert.equal(result.directClicks, 1);
+  assert.equal(result.counts.click, 0);
+});
+
 function fakeClient(row) {
   const calls = [], writes = [];
   const rows = { ...fixture(), concierge_conversations: row ? [row] : [] };
@@ -88,6 +157,11 @@ test('review reads and correction writes stay in the authenticated store, preser
   assert.ok(!JSON.stringify(saved).includes('context'));
   assert.deepEqual([...new Set(calls.filter(c => c.dbName).map(c => c.dbName))], ['store-a']);
   assert.ok(calls.filter(c => c.options && c.name !== 'concierge_conversations').every(c => c.filter.$or.some(clause => clause.session_id?.$in?.includes('vis-a'))));
+  const activityProjection = calls.find(c => c.name === 'concierge_conversations' && c.filter.$or)?.options.projection;
+  assert.equal(activityProjection['transcript.products.product_id'], 1);
+  assert.equal(activityProjection['feedback.event'], 1);
+  assert.equal(activityProjection['transcript.reply'], undefined);
+  assert.equal(calls.find(c => c.name === 'checkout_events')?.options.projection['cart_items.product_id'], 1);
 });
 
 test('unknown conversations, forged context, stale revisions, invalid targets and injected fields never write', async () => {

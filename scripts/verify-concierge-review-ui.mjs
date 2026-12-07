@@ -11,10 +11,10 @@ try {
   const page = await browser.newPage(), errors = [], writes = [];
   await page.evaluateOnNewDocument(() => localStorage.setItem('cookieConsent', JSON.stringify({ necessary: true, analytics: false, marketing: false })));
   let correction = null, rejectSave = true;
-  const outcome = { status: 'ok', counts: { click: 2, cart: 1, purchase: 1 }, events: [
-    { kind: 'click', at: '2026-12-01T10:04:00Z', product: 'שעון לריצה' },
-    { kind: 'cart', at: '2026-12-01T10:05:00Z', product: 'שעון לריצה' },
-    { kind: 'purchase', at: '2026-12-01T10:06:00Z', orderId: '12345' },
+  const outcome = { status: 'ok', counts: { click: 2, cart: 1, purchase: 1 }, recommendedCounts: { click: 1, cart: 0, purchase: 1 }, directClicks: null, events: [
+    { kind: 'click', relation: 'shown_product', at: '2026-12-01T10:04:00Z', product: 'שעון לריצה' },
+    { kind: 'cart', relation: 'other_product', at: '2026-12-01T10:05:00Z', product: 'צמיד בריאות' },
+    { kind: 'purchase', relation: 'shown_product', at: '2026-12-01T10:06:00Z', orderId: '12345' },
   ] };
   const conversation = { id: 'fixture-a', query: 'שעון לריצה', createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:03:00Z', turns: 2, hasTranscript: true, reason: 'consultative', outcome, contextRevision: 'fixture-context',
     transcript: [{ message: 'אני רוצה שעון לריצה עד 1,500 ש״ח', reply: 'מה מרחק הריצה השבועי שלך?', products: [], at: '2026-12-01T10:00:00Z' },
@@ -49,6 +49,11 @@ try {
   await page.goto(base + '/dashboard/client?panel=agent&chat=conversations', { waitUntil: 'networkidle0' });
   await page.waitForSelector('[aria-label="מה קרה בהמשך השיחה"]');
   assert.ok(await page.evaluate(() => document.body.innerText.includes('הזמנה 12345')));
+  assert.ok(await page.$eval('section[aria-label="מה קרה בהמשך השיחה"]', el => el.innerText.includes('0 הוספות לסל') && el.innerText.includes('אין תיעוד ישיר של קליק')));
+  assert.ok(await page.$eval('section[aria-label="מה קרה בהמשך השיחה"] details', el => !el.open));
+  await page.click('section[aria-label="מה קרה בהמשך השיחה"] details summary');
+  assert.ok(await page.$eval('section[aria-label="מה קרה בהמשך השיחה"] details', el => el.innerText.includes('צמיד בריאות') && el.innerText.includes('מוצר שלא הוצג בשיחה')));
+  await page.click('section[aria-label="מה קרה בהמשך השיחה"] details summary');
   await page.screenshot({ path: output + '/desktop.png', fullPage: true });
   const correctionButtons = await page.$$('button');
   for (const button of correctionButtons) if ((await button.evaluate(el => el.textContent)).trim() === 'תיקון התשובה הזו') { await button.click(); break; }
@@ -99,5 +104,5 @@ try {
   assert.ok(await page.evaluate(() => document.querySelector('[aria-label="מה קרה בהמשך השיחה"]').innerText.includes('אין מזהה ביקור')));
   await page.screenshot({ path: output + '/mobile-unavailable.png', fullPage: true });
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ ok: true, writes: writes.length, failedSaveRetainsDraft: true, persistedAfterRefresh: true, mobileDialog: true, mobileSave: true, output }));
+  console.log(JSON.stringify({ ok: true, writes: writes.length, distinguishesOtherProducts: true, directClickUnknown: true, failedSaveRetainsDraft: true, persistedAfterRefresh: true, mobileDialog: true, mobileSave: true, output }));
 } finally { await browser.close(); }

@@ -62,8 +62,16 @@ in the window yields an unavailable purchase rate. Results are cached for up to
 
 ## Conversation follow-up and corrections
 
-The conversations tab shows click, cart and purchase counts in each list row,
-with a chronological action log below the transcript. The frontend proxy enriches
+The conversations tab shows click, cart and purchase counts **only for products
+presented in that conversation before the action** in each list row. These match
+exact product IDs; orders require at least one matching line item. They describe
+product matches, not clicks originating inside the chat window. Direct chat clicks
+are shown separately only when the conversation contains explicit `product_click`
+feedback. Without that evidence, the click origin is unknown. Other products and
+actions with insufficient matching evidence appear under **פעילות נוספת באותו ביקור**
+and do not increase the recommendation counters. Missing product IDs, presentation
+timestamps or saved transcript evidence show unavailable recommendation counts.
+The frontend proxy enriches
 Studio history using only the authenticated store database; no Studio change or
 database migration is needed for this addition. Clicks come from `product_clicks`,
 carts from `cart`, and completed orders from `checkout_events`. WooCommerce carts
@@ -74,8 +82,8 @@ Actions after conversation activation belong to the most recently active
 conversation in the visit, including when another conversation is outside the
 current list page. Searches, turns, clicks, carts and checkouts bridge visit gaps;
 more than 30 minutes without activity ends attribution. Orders are deduplicated
-by order ID. The timeline displays at most 100 actions; counts include all loaded
-actions. Missing identity, unavailable reads and truncated sources are explicit,
+by order ID. The timeline displays at most 100 actions; recommendation counts
+include all matching loaded actions. Missing identity, unavailable reads and truncated sources are explicit,
 and missing stage collections show unavailable counts. The reads are scoped by
 session, projected, time-limited and capped at 20,000 rows per source. This is
 subsequent store activity, not direct chat interaction or causal conversion.
