@@ -57,15 +57,22 @@ test('a profile carries its sessions\' searches, orders and concierge chats, and
     queries: [{ session_id: 'sess-a', query: 'forerunner 265' }, { session_id: 'sess-a', query: 'forerunner 265' }, { session_id: 'sess-x', query: 'other' }],
     product_clicks: [{ session_id: 'sess-a' }],
     cart: [{ session_id: 'sess-a' }],
-    checkout_events: [{ session_id: 'sess-a', event_type: 'checkout_completed', order_id: '500', order_total: 1699, cart_items: [{ product_name: 'Forerunner 265' }], created_at: at(10) }],
+    checkout_events: [
+      { session_id: 'sess-a', event_type: 'checkout_completed', source: 'woocommerce_thankyou', is_paid: true, order_id: '500', order_total: 1699, cart_items: [{ product_name: 'Forerunner 265' }], created_at: at(10) },
+      { session_id: 'sess-a', event_type: 'checkout_completed', source: 'woocommerce_thankyou', is_paid: false, order_status: 'failed', order_id: '501', order_total: 900, created_at: at(10) },
+      { session_id: 'sess-a', event_type: 'checkout_completed', source: 'woocommerce_thankyou', order_id: '502', order_total: 300, created_at: at(8) },
+    ],
     concierge_conversations: [{ session_id: 'sess-a', conversation_id: 'cnv1', turns: 2, transcript: [{ message: 'מה ההבדל בין 265 ל-965?' }], updated_at: at(9) }],
   });
   const result = await getDashboardProfiles(client, 'garmin', {});
   assert.equal(result.total, 1);
   const [p] = result.profiles;
-  assert.deepEqual(p.activity, { searches: 2, clicks: 1, cart: 1, orders: 1, conversations: 1 });
+  assert.deepEqual(p.activity, { searches: 2, clicks: 1, cart: 1, orders: 3, conversations: 1 });
   assert.deepEqual(p.lastSearches, ['forerunner 265']);
+  // Only the paid order counts; the failed one never, the one without a payment report apart.
   assert.equal(p.revenue, 1699);
+  assert.equal(p.unverifiedRevenue, 300);
+  assert.deepEqual(p.orders.map((o) => o.status), ['paid', 'failed', 'thank-you']);
   assert.equal(p.orders[0].items[0], 'Forerunner 265');
   assert.equal(p.conversations[0].preview, 'מה ההבדל בין 265 ל-965?');
   assert.ok(!JSON.stringify(result).includes('sess-a'), 'session ids stay internal');

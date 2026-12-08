@@ -128,7 +128,7 @@ function Conversation({ id }) {
 }
 
 // The customer's journey (dashboard/profiles/journey): every visit of their sessions as a timeline, concierge or not.
-const ORDER_STATUS = { paid: 'שולמה', failed: 'התשלום נכשל', cancelled: 'בוטלה', refunded: 'הוחזרה', pending: 'ממתינה לתשלום', 'thank-you': 'הגיעו לעמוד התודה, התשלום לא דווח', unconfirmed: 'לא אושרה' };
+const ORDER_STATUS = { placed: '', paid: 'שולמה', failed: 'התשלום נכשל', cancelled: 'בוטלה', refunded: 'הוחזרה', pending: 'ממתינה לתשלום', 'thank-you': 'הגיעו לעמוד התודה, התשלום לא דווח', unconfirmed: 'לא אושרה' };
 const ORDER_TONE = { paid: 'text-emerald-700', failed: 'text-rose-700', cancelled: 'text-rose-700', refunded: 'text-amber-700', pending: 'text-amber-700', 'thank-you': 'text-slate-500', unconfirmed: 'text-slate-500' };
 const deviceText = (d) => [d.type, d.system, d.browser].filter(Boolean).join(' · ');
 const STEP_ICON = { search: Search, click: MousePointerClick, cart: ShoppingCart, checkout: CreditCard, order: ShoppingBag, concierge: MessageSquare, page: FileText };
@@ -154,7 +154,7 @@ function Step({ step, chat, setChat }) {
     {step.conversationId && <button type="button" onClick={() => setChat(chat === step.conversationId ? null : step.conversationId)} className="mr-2 text-xs font-medium text-indigo-700">{chat === step.conversationId ? 'סגירה' : 'לשיחה'}</button>}</>;
   else if (step.kind === 'order') body = <>
     <span className="font-semibold">הזמנה #{step.orderId}</span>{step.total != null && <span className="tabular-nums"> · {shekel(step.total)}</span>}
-    <span className={`font-medium ${ORDER_TONE[step.status] || ''}`}> · {ORDER_STATUS[step.status] || step.status}</span>{step.erp && <span className="text-slate-500"> · ERP {step.erp}</span>}
+    {ORDER_STATUS[step.status] !== '' && <span className={`font-medium ${ORDER_TONE[step.status] || ''}`}> · {ORDER_STATUS[step.status] || step.status}</span>}{step.erp && <span className="text-slate-500"> · ERP {step.erp}</span>}
     {step.items.length > 0 && <ul className="text-xs text-slate-500">{step.items.map((item, i) => <li key={i}>{item.name || `מוצר ${item.productId}`}{item.quantity > 1 ? ` ×${item.quantity}` : ''}{item.fromConcierge && <FromConcierge />}</li>)}</ul>}
   </>;
   return <li className={`grid grid-cols-[2.75rem_1rem_minmax(0,1fr)] gap-x-2 text-[13px] leading-6 ${quiet ? 'text-slate-400' : 'text-slate-700'}`}>
@@ -164,14 +164,73 @@ function Step({ step, chat, setChat }) {
   </li>;
 }
 
-function Journey({ profileKey }) {
-  const { data, error, loading } = useOptimizerResource(`dashboard/profiles/journey?${new URLSearchParams({ key: profileKey })}`);
+// Key facts about the customer, from the same journey data.
+function Facts({ profile, data }) {
+  const f = data.summary;
+  const facts = [
+    ['פעילות', `${dateTime(f.firstAt)} – ${dateTime(f.lastAt)} · ${fmt(f.activeDays)} ${f.activeDays === 1 ? 'יום' : 'ימים'} · ${fmt(data.totals.visits)} ${data.totals.visits === 1 ? 'ביקור' : 'ביקורים'}`],
+    ['רכישות', f.paid.orders ? `${f.paid.orders === 1 ? (data.paymentReported ? 'הזמנה אחת ששולמה' : 'הזמנה אחת') : `${fmt(f.paid.orders)} ${data.paymentReported ? 'הזמנות ששולמו' : 'הזמנות'}`} · ${shekel(f.paid.total)}` : (data.paymentReported ? 'אין הזמנה ששולמה' : 'אין הזמנות'),
+      [f.failedOrders && `${fmt(f.failedOrders)} נכשלו או בוטלו`, f.unconfirmedOrders && `${fmt(f.unconfirmedOrders)} ללא אישור תשלום`].filter(Boolean).join(' · ')],
+    ['מכשירים', data.devices.map(deviceText).join(' / ') || '—'],
+    ['קונסיירז׳', f.conversations ? `${fmt(f.conversations)} ${f.conversations === 1 ? 'שיחה' : 'שיחות'}` : 'לא השתמשו'],
+    ['חיפושים', f.topSearches.length ? f.topSearches.map((q) => q.n > 1 ? `${q.query} (${fmt(q.n)})` : q.query).join(' · ') : 'לא חיפשו', f.zeroResultSearches ? `${fmt(f.zeroResultSearches)} בלי תוצאות` : ''],
+    ['נשאר בסל', f.leftInCart.length ? f.leftInCart.map((c) => c.name + (c.price ? ` (${shekel(c.price)})` : '')).join(' · ') : '—'],
+    ...(f.sources.length ? [['מקורות הגעה', f.sources.map(SOURCE_NAME).join(' · ')]] : []),
+  ];
+  return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3" data-testid="profile-facts">
+    <h4 className="mb-2 text-xs font-semibold text-slate-500">עיקרי הפרופיל{profile.sources.length > 0 && <span className="font-normal text-slate-400"> · מזוהה לפי {profile.sources.map((x) => SOURCE[x] || x).join(' ו')}</span>}</h4>
+    <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{facts.map(([label, value, note]) => <div key={label} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 text-[13px]">
+      <dt className="text-xs leading-5 text-slate-400">{label}</dt>
+      <dd className="min-w-0 break-words text-slate-800">{value}{note && <span className="text-xs text-slate-500"> · {note}</span>}</dd>
+    </div>)}</dl>
+  </section>;
+}
+
+// Like the For you view: what the customer's clicks, cart and orders (and product pages, with browsing) were about.
+function Chips({ title, items }) {
+  if (!items?.length) return null;
+  return <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2">
+    <dt className="pt-0.5 text-xs text-slate-400">{title}</dt>
+    <dd className="flex flex-wrap gap-1.5">{items.map((v) => <span key={v.name} title={`משקל ${v.weight}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${v.share >= 0.999 ? 'border-slate-900 font-semibold text-slate-900' : 'border-slate-200 text-slate-600'}`}>
+      {v.name}<span className="inline-block h-1 w-8 overflow-hidden rounded bg-slate-200"><span className="block h-full rounded bg-slate-700" style={{ width: `${Math.max(8, Math.round(v.share * 100))}%` }} /></span>
+    </span>)}</dd>
+  </div>;
+}
+
+function Interests({ interests }) {
+  const p = interests.priceRange;
+  return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3" data-testid="profile-interests">
+    <h4 className="mb-2 text-xs font-semibold text-slate-500">תחומי עניין <span className="font-normal text-slate-400">· לפי קליקים, סל והזמנות, פעולות אחרונות שוקלות יותר</span></h4>
+    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <Chips title="קטגוריות" items={interests.categories} />
+      <Chips title="תת־קטגוריות" items={interests.subcategories} />
+      <Chips title="תכונות" items={interests.features} />
+      {p && <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2"><dt className="pt-0.5 text-xs text-slate-400">טווח מחירים</dt>
+        <dd className="text-[13px] text-slate-800"><b className="tabular-nums">{shekel(p.min)}–{shekel(p.max)}</b> · בדרך כלל סביב <b className="tabular-nums">{shekel(p.typical)}</b></dd></div>}
+      {interests.products.length > 0 && <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2 sm:col-span-2"><dt className="pt-0.5 text-xs text-slate-400">מוצרים מובילים</dt>
+        <dd className="text-[13px] text-slate-700">{interests.products.map((x) => x.name + (x.price ? ` (${shekel(x.price)})` : '')).join(' · ')}</dd></div>}
+    </dl>
+  </section>;
+}
+
+function ProfileDetails({ profile }) {
+  const { data, error, loading } = useOptimizerResource(`dashboard/profiles/journey?${new URLSearchParams({ key: profile.key })}`);
+  if (!data) return <div className="md:col-span-3"><ResourceState loading={loading} error={error} /></div>;
+  return <>
+    {data.summary && <Facts profile={profile} data={data} />}
+    {data.interests && (data.interests.categories.length > 0 || data.interests.priceRange) && <Interests interests={data.interests} />}
+    <Journey data={data} />
+  </>;
+}
+
+function Journey({ data }) {
   const [all, setAll] = useState(false);
   const [chat, setChat] = useState(null);
   return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3" data-testid="profile-journey">
     <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500"><Route className="h-3.5 w-3.5" />מסע הלקוח באתר</h4>
-    {!data ? <ResourceState loading={loading} error={error} /> : !data.visits.length ? <p className="text-xs text-slate-400">לא נקלטה פעילות מהסשנים של הלקוח</p> : <>
-      <p className="mb-3 text-xs text-slate-500">{fmt(data.totals.visits)} {data.totals.visits === 1 ? 'ביקור' : 'ביקורים'} · {fmt(data.totals.searches)} חיפושים · {fmt(data.totals.clicks)} קליקים · {fmt(data.totals.cart)} הוספות לסל · {fmt(data.totals.conversations)} שיחות קונסיירז׳ · {data.totals.paidOrders === 1 ? 'הזמנה אחת ששולמה' : `${fmt(data.totals.paidOrders)} הזמנות ששולמו`}{data.devices.length > 0 && <> · {data.devices.map(deviceText).join(' / ')}</>}</p>
+    {!data.visits.length ? <p className="text-xs text-slate-400">לא נקלטה פעילות מהסשנים של הלקוח</p> : <>
+      <p className="mb-3 text-xs text-slate-500">{fmt(data.totals.visits)} {data.totals.visits === 1 ? 'ביקור' : 'ביקורים'} · {fmt(data.totals.searches)} חיפושים · {fmt(data.totals.clicks)} קליקים · {fmt(data.totals.cart)} הוספות לסל · {fmt(data.totals.conversations)} שיחות קונסיירז׳ · {data.totals.paidOrders === 1 ? (data.paymentReported ? 'הזמנה אחת ששולמה' : 'הזמנה אחת') : `${fmt(data.totals.paidOrders)} ${data.paymentReported ? 'הזמנות ששולמו' : 'הזמנות'}`}{data.devices.length > 0 && <> · {data.devices.map(deviceText).join(' / ')}</>}</p>
       <ol className="space-y-3">{(all ? data.visits : data.visits.slice(0, VISITS_SHOWN)).map((visit) => <li key={visit.startedAt} className={`rounded-lg border-r-2 pr-3 ${visit.ordered ? 'border-emerald-400' : 'border-slate-200'}`}>
         <div className="mb-1 text-xs font-semibold text-slate-600">{dateTime(visit.startedAt)}<span className="font-normal text-slate-400">{span(visit.startedAt, visit.endedAt)}{visit.device && <> · {deviceText(visit.device)}</>}{visit.source && <> · {SOURCE_NAME(visit.source.name)}{visit.source.campaign && ` (${visit.source.campaign})`}</>}</span></div>
         <ol className="space-y-0.5">{visit.steps.map((step, i) => <Step key={i} step={step} chat={chat} setChat={setChat} />)}</ol>
@@ -214,13 +273,14 @@ function ProfileRow({ profile }) {
         {profile.browsing && <span className="inline-flex items-center gap-1 text-xs text-slate-500" title="זמן פעיל באתר"><Timer className="h-3.5 w-3.5 text-slate-400" /><span className="tabular-nums text-slate-700">{duration(profile.browsing.activeMs)}</span><span className="hidden xl:inline">באתר</span></span>}
       </div>
       <div className="text-xs text-slate-400 md:text-left">
-        {profile.revenue > 0 && <div className="text-[13px] font-semibold text-slate-900">{shekel(profile.revenue)}</div>}
+        {profile.revenue > 0 && <div className="text-[13px] font-semibold text-slate-900" title="הזמנות ששולמו">{shekel(profile.revenue)}</div>}
+        {profile.unverifiedRevenue > 0 && <div className="text-xs text-slate-400" title="הזמנות שהתשלום שלהן לא דווח">{shekel(profile.unverifiedRevenue)} ללא אישור תשלום</div>}
         {dateTime(profile.lastSeen)}
       </div>
     </button>
     {open && <div className="grid gap-5 bg-white px-5 pb-5 md:grid-cols-3">
       {profile.backInStock?.length > 0 && <StockProducts title="חזרו למלאי" items={profile.backInStock} box="border-emerald-200 bg-emerald-50" heading="text-emerald-800" underline="decoration-emerald-300" />}
-      <Journey profileKey={profile.key} />
+      <ProfileDetails profile={profile} />
       {profile.browsing && <Browsing b={profile.browsing} />}
       {profile.waiting?.length > 0 && <StockProducts title="מחכים לחזרה למלאי" items={profile.waiting} box="border-amber-200 bg-amber-50" heading="text-amber-800" underline="decoration-amber-300" />}
       <section>
@@ -232,6 +292,7 @@ function ProfileRow({ profile }) {
         <h4 className="mb-2 text-xs font-semibold text-slate-500">הזמנות</h4>
         {profile.orders.length ? <ul className="space-y-2">{profile.orders.map((o) => <li key={o.id} className="text-[13px]">
           <div className="flex justify-between gap-2"><span className="text-slate-700">#{o.id}</span><span className="font-semibold tabular-nums">{o.total != null ? shekel(o.total) : '—'}</span></div>
+          {o.status && o.status !== 'paid' && ORDER_STATUS[o.status] && <div className={`text-xs ${ORDER_TONE[o.status] || 'text-slate-500'}`}>{ORDER_STATUS[o.status]}</div>}
           {o.items.length > 0 && <ul className="text-xs text-slate-500">{o.items.map((item, i) => <li key={i}>{item}</li>)}</ul>}
           <div className="text-xs text-slate-400">{dateTime(o.at)}</div>
         </li>)}</ul> : <p className="text-xs text-slate-400">אין הזמנות מהסשנים האלה</p>}

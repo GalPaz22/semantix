@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderState, buildProfileJourney } from '../lib/dashboard-profile-journey.js';
+import { orderState, buildProfileJourney, profileInterests } from '../lib/dashboard-profile-journey.js';
 
 const at = (minutes) => new Date(Date.parse('2026-12-07T10:00:00Z') + minutes * 60000).toISOString();
 const PHONE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36';
@@ -44,4 +44,44 @@ test('a profile journey splits sessions into visits, newest first, and marks wha
   assert.equal(first.ordered, true);
   assert.deepEqual(journey.orders.map((o) => o.orderId), ['7']);
   assert.equal(journey.totals.searches, 1);
+});
+
+test('interests rank categories, sub-categories, features and the price range by what the customer did, recent first', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const products = new Map([
+    ['1', { name: 'Forerunner 970', price: 2999, category: ['שעוני דופק וספורט'], categories: [{ name: 'GARMIN Forerunner' }, { name: 'שעוני דופק וספורט' }], softCategory: ['שעון ריצה'] }],
+    ['2', { name: 'Edge 1050', price: 2299, category: ['מחשבי רכיבה'], categories: [{ name: 'GARMIN Edge' }], softCategory: ['רכיבה'] }],
+  ]);
+  const signals = [
+    { productId: '1', weight: 6, time: now - 86400000 },
+    { productId: '1', weight: 1.5, time: now - 86400000, price: 2799 },
+    { productId: '2', weight: 4.5, time: now - 90 * 86400000 },
+  ];
+  const interests = profileInterests(signals, products, now);
+  assert.deepEqual(interests.categories.map((c) => c.name), ['שעוני דופק וספורט']);
+  // The main category is not repeated as a sub-category.
+  assert.deepEqual(interests.subcategories.map((c) => c.name), ['GARMIN Forerunner']);
+  assert.deepEqual(interests.priceRange, { min: 2299, max: 2999, typical: 2999 });
+  assert.equal(interests.products[0].name, 'Forerunner 970');
+});
+
+test('the summary counts paid orders apart, and a store without payment reports has plain orders', () => {
+  const rows = {
+    sessions: ['sess-a'],
+    queries: [{ session_id: 'sess-a', query: 'fenix', timestamp: at(0) }, { session_id: 'sess-a', query: 'fenix', timestamp: at(5) }, { session_id: 'sess-a', query: 'zzz', zero_results: true, timestamp: at(6) }],
+    cart: [{ session_id: 'sess-a', event_type: 'add_to_cart', product_id: '9', product_name: 'Instinct 3', price: 1500, timestamp: at(7) }],
+    checkout: [
+      { session_id: 'sess-a', event_type: 'checkout_completed', source: 'woocommerce_thankyou', is_paid: true, order_id: '1', order_total: 900, timestamp: at(10) },
+      { session_id: 'sess-a', event_type: 'checkout_completed', source: 'woocommerce_thankyou', is_paid: false, order_status: 'failed', order_id: '2', order_total: 400, timestamp: at(12) },
+    ],
+  };
+  const { summary } = buildProfileJourney(rows);
+  assert.deepEqual(summary.paid, { orders: 1, total: 900 });
+  assert.equal(summary.failedOrders, 1);
+  assert.deepEqual(summary.topSearches, [{ query: 'fenix', n: 2 }, { query: 'zzz', n: 1 }]);
+  assert.equal(summary.zeroResultSearches, 1);
+  assert.deepEqual(summary.leftInCart.map((c) => c.name), ['Instinct 3']);
+  const plain = buildProfileJourney({ ...rows, checkout: [{ session_id: 'sess-a', event_type: 'checkout_completed', order_id: '3', order_total: 250, timestamp: at(10) }] }, { payments: false });
+  assert.deepEqual(plain.summary.paid, { orders: 1, total: 250 });
+  assert.equal(plain.orders[0].status, 'placed');
 });
