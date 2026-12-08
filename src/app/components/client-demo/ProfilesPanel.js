@@ -1,6 +1,6 @@
 'use client'
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronLeft, Mail, Phone, Search, ShoppingBag, MessageSquare, MousePointerClick, ShoppingCart, PackageCheck, Clock, Timer } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Mail, Phone, Search, ShoppingBag, MessageSquare, MousePointerClick, ShoppingCart, PackageCheck, Clock, Timer, Route, CreditCard, FileText } from 'lucide-react';
 import { useOptimizer, useOptimizerResource, ResourceState } from './OptimizerContext';
 import { Card, CardHeader, fmt } from './ui';
 
@@ -127,6 +127,62 @@ function Conversation({ id }) {
   </div>;
 }
 
+// The customer's journey (dashboard/profiles/journey): every visit of their sessions as a timeline, concierge or not.
+const ORDER_STATUS = { paid: 'שולמה', failed: 'התשלום נכשל', cancelled: 'בוטלה', refunded: 'הוחזרה', pending: 'ממתינה לתשלום', 'thank-you': 'הגיעו לעמוד התודה, התשלום לא דווח', unconfirmed: 'לא אושרה' };
+const ORDER_TONE = { paid: 'text-emerald-700', failed: 'text-rose-700', cancelled: 'text-rose-700', refunded: 'text-amber-700', pending: 'text-amber-700', 'thank-you': 'text-slate-500', unconfirmed: 'text-slate-500' };
+const deviceText = (d) => [d.type, d.system, d.browser].filter(Boolean).join(' · ');
+const STEP_ICON = { search: Search, click: MousePointerClick, cart: ShoppingCart, checkout: CreditCard, order: ShoppingBag, concierge: MessageSquare, page: FileText };
+const timeOnly = (value) => new Date(value).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+const span = (from, to) => { const ms = Date.parse(to) - Date.parse(from); return ms >= 60000 ? ` · ${duration(ms)}` : ''; };
+const VISITS_SHOWN = 4;
+
+function ProductLink({ name, url }) {
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="underline decoration-slate-300 underline-offset-2">{name}</a> : <span>{name}</span>;
+}
+const FromConcierge = () => <span className="mr-1.5 rounded bg-indigo-50 px-1.5 text-[11px] font-medium text-indigo-700">הוצג בקונסיירז׳</span>;
+
+function Step({ step, chat, setChat }) {
+  const Icon = STEP_ICON[step.kind] || FileText;
+  const quiet = step.kind === 'page';
+  let body;
+  if (step.kind === 'search') body = <>חיפוש ״{step.query}״{step.empty ? <span className="text-rose-600"> · ללא תוצאות</span> : step.results ? <span className="text-slate-400"> · {fmt(step.results)} תוצאות</span> : null}</>;
+  else if (step.kind === 'click') body = <>קליק על <ProductLink name={step.product || `מוצר ${step.productId}`} url={step.url} />{step.fromConcierge && <FromConcierge />}</>;
+  else if (step.kind === 'cart') body = <>הוספה לסל: <ProductLink name={step.product || `מוצר ${step.productId}`} url={step.url} />{step.price ? <span className="text-slate-400"> · {shekel(step.price)}</span> : null}{step.fromConcierge && <FromConcierge />}</>;
+  else if (step.kind === 'checkout') body = 'מעבר לקופה';
+  else if (step.kind === 'page') body = <>{PAGE_TYPE[step.page] || 'עמוד'}{step.name ? `: ${step.name}` : ''}{step.ms >= 5000 ? ` · ${duration(step.ms)}` : ''}</>;
+  else if (step.kind === 'concierge') body = <>שיחת קונסיירז׳{step.query ? ` ״${step.query}״` : ''}<span className="text-slate-400"> · {step.turns === 1 ? 'תור אחד' : `${fmt(step.turns)} תורות`}{step.shown ? ` · הוצגו ${fmt(step.shown)} מוצרים` : ''}</span>
+    {step.conversationId && <button type="button" onClick={() => setChat(chat === step.conversationId ? null : step.conversationId)} className="mr-2 text-xs font-medium text-indigo-700">{chat === step.conversationId ? 'סגירה' : 'לשיחה'}</button>}</>;
+  else if (step.kind === 'order') body = <>
+    <span className="font-semibold">הזמנה #{step.orderId}</span>{step.total != null && <span className="tabular-nums"> · {shekel(step.total)}</span>}
+    <span className={`font-medium ${ORDER_TONE[step.status] || ''}`}> · {ORDER_STATUS[step.status] || step.status}</span>{step.erp && <span className="text-slate-500"> · ERP {step.erp}</span>}
+    {step.items.length > 0 && <ul className="text-xs text-slate-500">{step.items.map((item, i) => <li key={i}>{item.name || `מוצר ${item.productId}`}{item.quantity > 1 ? ` ×${item.quantity}` : ''}{item.fromConcierge && <FromConcierge />}</li>)}</ul>}
+  </>;
+  return <li className={`grid grid-cols-[2.75rem_1rem_minmax(0,1fr)] gap-x-2 text-[13px] leading-6 ${quiet ? 'text-slate-400' : 'text-slate-700'}`}>
+    <time className="tabular-nums text-xs leading-6 text-slate-400">{timeOnly(step.at)}</time>
+    <Icon className={`mt-1 h-3.5 w-3.5 ${step.kind === 'order' ? 'text-emerald-600' : 'text-slate-400'}`} />
+    <div className="min-w-0 break-words">{body}{step.kind === 'concierge' && chat === step.conversationId && <div className="mt-1.5"><Conversation id={step.conversationId} /></div>}</div>
+  </li>;
+}
+
+function Journey({ profileKey }) {
+  const { data, error, loading } = useOptimizerResource(`dashboard/profiles/journey?${new URLSearchParams({ key: profileKey })}`);
+  const [all, setAll] = useState(false);
+  const [chat, setChat] = useState(null);
+  return <section className="rounded-lg border border-slate-200 p-3 md:col-span-3" data-testid="profile-journey">
+    <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500"><Route className="h-3.5 w-3.5" />מסע הלקוח באתר</h4>
+    {!data ? <ResourceState loading={loading} error={error} /> : !data.visits.length ? <p className="text-xs text-slate-400">לא נקלטה פעילות מהסשנים של הלקוח</p> : <>
+      <p className="mb-3 text-xs text-slate-500">{fmt(data.totals.visits)} {data.totals.visits === 1 ? 'ביקור' : 'ביקורים'} · {fmt(data.totals.searches)} חיפושים · {fmt(data.totals.clicks)} קליקים · {fmt(data.totals.cart)} הוספות לסל · {fmt(data.totals.conversations)} שיחות קונסיירז׳ · {data.totals.paidOrders === 1 ? 'הזמנה אחת ששולמה' : `${fmt(data.totals.paidOrders)} הזמנות ששולמו`}{data.devices.length > 0 && <> · {data.devices.map(deviceText).join(' / ')}</>}</p>
+      <ol className="space-y-3">{(all ? data.visits : data.visits.slice(0, VISITS_SHOWN)).map((visit) => <li key={visit.startedAt} className={`rounded-lg border-r-2 pr-3 ${visit.ordered ? 'border-emerald-400' : 'border-slate-200'}`}>
+        <div className="mb-1 text-xs font-semibold text-slate-600">{dateTime(visit.startedAt)}<span className="font-normal text-slate-400">{span(visit.startedAt, visit.endedAt)}{visit.device && <> · {deviceText(visit.device)}</>}{visit.source && <> · {SOURCE_NAME(visit.source.name)}{visit.source.campaign && ` (${visit.source.campaign})`}</>}</span></div>
+        <ol className="space-y-0.5">{visit.steps.map((step, i) => <Step key={i} step={step} chat={chat} setChat={setChat} />)}</ol>
+        {visit.truncated && <p className="text-[11px] text-slate-400">מוצגות הפעולות האחרונות בביקור.</p>}
+      </li>)}</ol>
+      {data.visits.length > VISITS_SHOWN && <button type="button" className="mt-2 text-xs font-medium text-indigo-700" onClick={() => setAll((v) => !v)}>{all ? 'פחות ביקורים' : `עוד ${fmt(data.visits.length - VISITS_SHOWN)} ביקורים`}</button>}
+      {data.moreVisits > 0 && all && <p className="mt-1 text-[11px] text-slate-400">ועוד {fmt(data.moreVisits)} ביקורים ישנים יותר שלא מוצגים.</p>}
+    </>}
+  </section>;
+}
+
 function ProfileRow({ profile }) {
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState(null);
@@ -164,6 +220,7 @@ function ProfileRow({ profile }) {
     </button>
     {open && <div className="grid gap-5 bg-white px-5 pb-5 md:grid-cols-3">
       {profile.backInStock?.length > 0 && <StockProducts title="חזרו למלאי" items={profile.backInStock} box="border-emerald-200 bg-emerald-50" heading="text-emerald-800" underline="decoration-emerald-300" />}
+      <Journey profileKey={profile.key} />
       {profile.browsing && <Browsing b={profile.browsing} />}
       {profile.waiting?.length > 0 && <StockProducts title="מחכים לחזרה למלאי" items={profile.waiting} box="border-amber-200 bg-amber-50" heading="text-amber-800" underline="decoration-amber-300" />}
       <section>

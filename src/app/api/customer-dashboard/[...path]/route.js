@@ -15,6 +15,7 @@ import { getConversationVisitor, withVisitor } from '/lib/dashboard-visitor';
 import { getDashboardJourneys } from '/lib/dashboard-journeys';
 import { getSearchRecoverySnapshot } from '/lib/dashboard-search-recovery';
 import { getDashboardProfiles, profilesEnabled } from '/lib/dashboard-profiles';
+import { getProfileJourney } from '/lib/dashboard-profile-journey';
 import { publishSavedSearchRules } from '/lib/search-rule-publication';
 import { customerDashboardAccess, customerDashboardOperationAllowed, ANALYTICS_ONLY_MESSAGE, CHATBOT_LOCKED_MESSAGE } from '/lib/customer-dashboard-access';
 import { readFrozenTakeoverAnalytics, hasFrozenTakeover } from '/lib/takeover-dashboard-snapshot';
@@ -72,6 +73,12 @@ async function handle(request, { params }) {
     const keys = siblings.map(u => u.apiKey).filter(Boolean);
     if (path === 'dashboard/campaigns') return NextResponse.json(await getDashboardCampaigns(client, user.dbName));
     // Customer details: the store's own customers, read from the authenticated store DB only.
+    // One customer's journey: every visit of their sessions, concierge or not.
+    if (path === 'dashboard/profiles/journey') {
+      if (!profilesEnabled(user.dbName)) return fail('פרופילי לקוחות אינם זמינים לחנות הזו', 404);
+      const data = await getProfileJourney(client, user.dbName, incoming.searchParams.get('key') || '');
+      return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
+    }
     if (path === 'dashboard/profiles') {
       const data = await getDashboardProfiles(client, user.dbName, { query: incoming.searchParams.get('query') || '', page: incoming.searchParams.get('page') || '1', restock: incoming.searchParams.get('restock') || '' });
       return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
