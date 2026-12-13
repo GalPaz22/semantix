@@ -1,3 +1,4 @@
+import { campaignMessage, originalMessage } from '/lib/mano-campaign-context.mjs';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { ObjectId } from 'mongodb';
@@ -120,6 +121,12 @@ async function handle(request, { params }) {
       const raw = await request.text();
       body = raw ? JSON.parse(raw) : {};
       if (!body || typeof body !== 'object' || Array.isArray(body)) return fail('Invalid body', 400);
+      if (path === 'agent/run' && user.dbName === 'manoVino' && !body.review) {
+        const previous = typeof body.campaignContext === 'string' ? body.campaignContext.slice(0, 2000) : '';
+        body.request = await campaignMessage(body.request, previous, fetch, body.campaignRetry === true);
+      }
+      delete body.campaignRetry;
+      delete body.campaignContext;
       delete body.tenant; delete body.tenantApiKey; delete body.apiKey; delete body.dbName;
       body.by = session.user.email || session.user.id;
       // Strict optimizer schemas reject extra fields.
@@ -134,6 +141,11 @@ async function handle(request, { params }) {
     }
     const response = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120000) });
     let data = await readStudioJson(response);
+    if (response.ok && user.dbName === 'manoVino' && method === 'GET' && parts[0] === 'agent' && parts[1] === 'runs') {
+      for (const run of Array.isArray(data) ? data : [data]) {
+        if (typeof run?.request === 'string') run.request = originalMessage(run.request);
+      }
+    }
     if (response.ok && method === 'GET' && parts[0] === 'concierge' && parts[1] === 'conversations') {
       const ids = Array.isArray(data.conversations) ? data.conversations.map(c => c.id) : [parts[2]];
       data = await enrichConversationReviews(client, user.dbName, data, ids);
