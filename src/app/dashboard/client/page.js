@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users, Route } from "lucide-react";
 import ClientAnalyticsPanel from "../../components/client-demo/ClientAnalyticsPanel";
+import CarmellaPanel from "../../components/client-demo/CarmellaPanel";
 import TakeoverAnalyticsPanel from "../../components/client-demo/TakeoverAnalyticsPanel";
 import ClientChatbotPanel from "../../components/client-demo/ClientChatbotPanel";
 import WeeklySuggestionsPanel from '../../components/client-demo/WeeklySuggestionsPanel';
@@ -203,7 +204,7 @@ function ClientDashboard() {
 
         {/* Panels stay mounted so approvals and chat survive switching tabs. */}
         <main className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 md:py-8">
-          <div className={activePanel === "analytics" ? "" : "hidden"}>{analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={select} />}</div>
+          <div className={activePanel === "analytics" ? "" : "hidden"}>{store?.dbName === 'carmella' ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={select} />}</div>
           {workspaceReady && !analyticsOnly && <>
             <div className={active === "suggestions" ? "" : "hidden"}><WeeklySuggestionsPanel visible={active === "suggestions"} onNavigate={select} /></div>
             <div className={active === "campaigns" ? "" : "hidden"}><ActiveCampaignsPanel visible={active === "campaigns"} onNavigate={select} /></div>

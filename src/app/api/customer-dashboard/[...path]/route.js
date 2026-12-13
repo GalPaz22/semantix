@@ -1,3 +1,4 @@
+import { carmellaReport } from '/lib/carmella-analytics.mjs';
 import { campaignMessage, originalMessage } from '/lib/mano-campaign-context.mjs';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
@@ -56,6 +57,13 @@ async function handle(request, { params }) {
     if (!user?.dbName) return fail(isAdmin ? 'יש לבחור חנות לצפייה' : 'לא נמצאה חנות מחוברת לחשבון', 409);
     const access = customerDashboardAccess(user.dbName);
     if (!customerDashboardOperationAllowed(user.dbName, method, path)) return fail(access.mode === 'analytics-only' ? ANALYTICS_ONLY_MESSAGE : CHATBOT_LOCKED_MESSAGE, 423);
+    if (path === 'dashboard' && method === 'GET' && user.dbName === 'carmella') {
+      const days = Number(incoming.searchParams.get('days') || 30);
+      if (![1, 7, 30, 90].includes(days)) return fail('טווח לא תקין', 400);
+      const report = await carmellaReport(client, days);
+      return NextResponse.json({ store: { dbName: user.dbName, name: 'כרמלה', active: true },
+        access: { mode: 'analytics-only' }, report }, { headers: { 'cache-control': 'private, no-store' } });
+    }
     if (path === 'dashboard/ab-test') {
       if ([...incoming.searchParams.keys()].some(key => key !== 'store')) return fail('תקופת המדידה קבועה; אין אפשרות לבחור נתונים היסטוריים', 400);
       const report = hasFrozenTakeover(user.dbName) ? await readFrozenTakeoverAnalytics(client, user.dbName) : await readTakeoverAnalytics(client, user.dbName);
