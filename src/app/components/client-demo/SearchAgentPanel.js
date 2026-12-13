@@ -1,10 +1,11 @@
 'use client'
+import { priorCampaign } from '/lib/mano-chat.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Send, Square, Loader2, Plus, Check, X } from 'lucide-react';
 import { Card } from './ui';
 import { useOptimizer, actionStatus, buttonClass } from './OptimizerContext';
 
-const STEP_LABELS = { customer_analytics: 'בודק נתוני חיפושים', store_funnel: 'בודק את ממוצעי החנות', query_evidence: 'בודק את החיפוש', search_catalog: 'מחפש בקטלוג', get_product_source: 'קורא פרטי מוצר', promote_products: 'מכין קידום מוצרים', hide_products: 'מכין הסתרת מוצרים', propose_rule: 'מכין כלל חיפוש', propose_experiment: 'מכין בדיקת A/B', search_audit: 'מחפש חיפושים בעייתיים', weekly_query_review: 'בודק את שאילתות השבוע', production_baseline: 'בודק מה עובד היום', get_catalog_filter_coverage: 'בודק תגיות בקטלוג', get_current_config: 'בודק הגדרות דירוג', create_optimization_action: 'מכין תיקון קטלוג', list_optimization_actions: 'בודק פעולות פתוחות', list_experiments: 'בודק בדיקות A/B', read_experiment_results: 'קורא תוצאות בדיקה' };
+const STEP_LABELS = { fetch_store_page: 'קורא את עמוד החנות', find_products: 'מאתר מוצרים בקטלוג', get_product: 'בודק את תיאור המוצר', inspect_query: 'בודק התאמה לחיפוש', dashboard_analytics: 'בודק נתוני לקוחות', customer_analytics: 'בודק נתוני חיפושים', store_funnel: 'בודק את ממוצעי החנות', query_evidence: 'בודק את החיפוש', search_catalog: 'מחפש בקטלוג', get_product_source: 'קורא פרטי מוצר', promote_products: 'מכין קידום מוצרים', hide_products: 'מכין הסתרת מוצרים', propose_rule: 'מכין כלל חיפוש', propose_experiment: 'מכין בדיקת A/B', search_audit: 'מחפש חיפושים בעייתיים', weekly_query_review: 'בודק את שאילתות השבוע', production_baseline: 'בודק מה עובד היום', get_catalog_filter_coverage: 'בודק תגיות בקטלוג', get_current_config: 'בודק הגדרות דירוג', create_optimization_action: 'מכין תיקון קטלוג', list_optimization_actions: 'בודק פעולות פתוחות', list_experiments: 'בודק בדיקות A/B', read_experiment_results: 'קורא תוצאות בדיקה' };
 const isActive = r => ['queued', 'running'].includes(r?.status);
 
 export default function SearchAgentPanel({ request: incoming, visible }) {
@@ -102,6 +103,8 @@ export default function SearchAgentPanel({ request: incoming, visible }) {
     sending.current = true;
     setBusy(true); setError('');
     try {
+      const context = body.request && !body.query ? priorCampaign(body.request, thread) : [];
+      if (context.length) body = { ...body, campaignContext: context.join(' ') };
       const result = await request('agent/run', { method: 'POST', body: JSON.stringify({ ...body, days, ...(conversation ? { conversationId: conversation } : {}) }) });
       if (!mounted.current) return;
       chose.current = true; setConversation(result.conversationId || result.runId);
@@ -144,7 +147,7 @@ export default function SearchAgentPanel({ request: incoming, visible }) {
           <p className="text-sm text-slate-500">שאל על החיפושים בחנות או בקש קידום, הסתרה או נעיצה של מוצר.</p>
           <div className="flex flex-wrap justify-center gap-2">{starters.map(s => <button key={s} onClick={() => setText(s)} className="text-xs rounded-full border border-slate-200 bg-white px-3 py-2 text-slate-600 hover:bg-slate-50">{s}</button>)}</div>
         </div>}
-        {thread.map(r => <Turn key={r._id} run={live?._id === r._id ? { ...r, ...live } : r} stream={activeRun?._id === r._id ? stream : null} onReview={review} />)}
+        {thread.map(r => <Turn key={r._id} run={live?._id === r._id ? { ...r, ...live } : r} stream={activeRun?._id === r._id ? stream : null} onReview={review} onRetry={!busy && !activeRun && r === thread.at(-1) ? () => send({ request: r.request, campaignRetry: true, ...(r.query ? { query: r.query } : {}) }) : null} />)}
         <div ref={bottom} />
       </div>
       {error && <p role="alert" className="px-5 py-2 text-xs text-rose-600 border-t border-rose-100 bg-rose-50">{error}</p>}
@@ -171,7 +174,7 @@ export default function SearchAgentPanel({ request: incoming, visible }) {
   </div>;
 }
 
-function Turn({ run, stream, onReview }) {
+function Turn({ run, stream, onReview, onRetry }) {
   const steps = (run.steps || []).filter(s => s.type === 'tool');
   const step = stream?.step || steps[steps.length - 1]?.name;
   const doing = stream?.note || (step ? STEP_LABELS[step] || 'בודק את הבקשה' : 'מכין תשובה');
@@ -183,6 +186,8 @@ function Turn({ run, stream, onReview }) {
         : run.summary ? <Markdown text={run.summary} />
           : <span className="text-slate-500">{run.error || actionStatus(run.status)}</span>}
       {!isActive(run) && run.summary && run.error && <p className="text-xs text-rose-600 mt-2">{run.error}</p>}
+      {run.status === 'failed' && run.request && run.mode !== 'review' && !run.artifacts?.length && onRetry &&
+        <button type="button" className="block mt-2 text-sm text-indigo-700 underline" onClick={onRetry}>נסה שוב באותה שיחה</button>}
       {run.artifacts?.map(p => <Artifact key={p._id} p={p} onReview={onReview} />)}
     </div></div>
   </>;
