@@ -32,6 +32,7 @@ export default function CarmellaPanel() {
         {fmt(report.total - tagged)} חיפושים ללא שיוך לגרסה. נתוני A/B מציגים ספירת שאילתות לפי תגית בלבד ואינם מעידים על המרה או על גרסה מנצחת.
       </p>
     </section>
+      <SearchConversions key={days} funnel={report.funnel} />
     <div className="grid items-start gap-5 xl:grid-cols-3">
       <Card className="xl:col-span-2">
         <CardHeader title="השאילתות הנפוצות" subtitle="עד 25 שאילתות לפי מספר חיפושים וחלקן מתוך הקבוצה שנבחרה" />
@@ -59,4 +60,44 @@ export default function CarmellaPanel() {
       </Card>
     </div>
   </div>;
+}
+
+const day = t => new Date(t).toLocaleDateString('he-IL', {timeZone:'Asia/Jerusalem'});
+const stages = [['click','קליק על מוצר'], ['cart','הוספה לסל'], ['purchase','רכישה']];
+function SearchConversions({ funnel }) {
+  const [selection, setSelection] = useState(1);
+  const [limit, setLimit] = useState(15);
+  const [a,b] = funnel;
+  const terms = funnel[selection - 1].converted;
+  return <Card className="p-5 space-y-5">
+    <h2 className="text-xl font-semibold">חיפושים שהובילו לפעולה</h2>
+    {a.total > 0 && b.total > 0 && (a.last < b.first || b.last < a.first) &&
+      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">תקופות הפעילות אינן חופפות. אי אפשר להסיק מהפערים איזו גרסה עדיפה.</p>}
+    <div className="grid gap-4 md:grid-cols-2">
+      {funnel.map((row,i) => <section key={i} className="rounded-xl border border-slate-200 p-4">
+        <h3 className="font-semibold">{groups[i+1].label} · {fmt(row.total)} חיפושים מדידים</h3>
+        {!!row.total && <p className="my-2 text-xs text-slate-500">{day(row.first)} עד {day(row.last)}</p>}
+        {stages.map(([key,label]) => <div key={key} className="flex justify-between border-t py-3 text-sm">
+          <span>{label}</span><strong className="tabular-nums">{row[key] == null || !row.total ? 'אין נתונים' :
+            <bdi dir="ltr">{fmt(row[key])} · {(100 * row[key] / row.total).toFixed(1)}%</bdi>}</strong>
+        </div>)}
+      </section>)}
+    </div>
+    <p className="text-sm leading-6 text-slate-600">כל אחוז מחושב מתוך החיפושים הייחודיים עם מזהי חיפוש, ביקור ומשתמש תואמים בגרסה. כל חיפוש נספר פעם אחת לכל פעולה, גם אם בוצעה מספר פעמים. הוספה לסל לפי דיווח האתר. רכישה לפי הזמנה שהושלמה וקושרה לחיפוש.</p>
+    {a.purchase == null && b.purchase == null && <p className="text-sm text-amber-900">אין דיווחי רכישה שניתן לקשר לחיפושים בתקופה זו.</p>}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="font-semibold">שאילתות שהובילו לפעולה</h3>
+      <Segmented options={groups.slice(1)} value={selection} onChange={id => {setSelection(id); setLimit(15);}} />
+    </div>
+    {terms.length ? <div className="overflow-x-auto">
+      <table className="w-full text-right text-sm tabular-nums">
+        <thead><tr>{['שאילתה','חיפושים','קליק','סל','רכישה'].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead>
+        <tbody>{terms.slice(0, limit).map(row => <tr key={row.query} className="border-t">
+          <td className="max-w-xs break-words p-2"><bdi>{row.query}</bdi></td>
+          {['total','click','cart','purchase'].map(key => <td key={key} className="p-2">{row[key] == null ? '—' : fmt(row[key])}</td>)}
+        </tr>)}</tbody>
+      </table>
+      {terms.length > limit && <button className={buttonClass} onClick={() => setLimit(limit+25)}>הצגת שאילתות נוספות</button>}
+    </div> : <p className="text-sm text-slate-500">לא נמצאו פעולות מקושרות בגרסה זו.</p>}
+  </Card>;
 }
