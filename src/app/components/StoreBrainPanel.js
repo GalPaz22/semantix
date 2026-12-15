@@ -166,6 +166,30 @@ function McpExport({ dbName }) {
   );
 }
 
+
+// Light Markdown for agent answers: headings, bullets, bold. Builds React nodes, no HTML injection.
+function inline(text, key) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong> : part);
+}
+function AgentText({ text }) {
+  const lines = String(text || "").split("\n");
+  return (
+    <div className="space-y-1">
+      {lines.map((raw, i) => {
+        const line = raw.trimEnd();
+        if (!line.trim()) return <div key={i} className="h-1" />;
+        if (/^-{3,}$/.test(line.trim())) return <hr key={i} className="border-gray-200 my-2" />;
+        const h = line.match(/^#{1,4}\s+(.*)$/);
+        if (h) return <div key={i} className="font-semibold text-gray-900 mt-2">{inline(h[1], i)}</div>;
+        const b = line.match(/^(\s*)[*-]\s+(.*)$/);
+        if (b) return <div key={i} className="flex gap-1.5" style={{ paddingInlineStart: b[1].length >= 2 ? 16 : 0 }}><span className="text-gray-400">•</span><span>{inline(b[2], i)}</span></div>;
+        return <div key={i}>{inline(line, i)}</div>;
+      })}
+    </div>
+  );
+}
+
 function Agent({ dbName }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -222,11 +246,11 @@ function Agent({ dbName }) {
         {!messages.length && <p className="text-sm text-gray-500">הסוכן כבר מכיר את תמונת המצב של השבוע בכל השכבות. שאלו כל דבר, למשל: "למה ההכנסה ירדה אתמול?" או "מה קונים מי שמדברים עם הצ'אטבוט?"</p>}
         {messages.map((m, i) => (
           <div key={i} className={m.role === "user" ? "flex justify-start" : "flex justify-end"}>
-            <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${m.role === "user" ? "bg-indigo-600 text-white" : "bg-white border border-gray-200 text-gray-900"}`}>
+            <div className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "whitespace-pre-wrap " : ""}${m.role === "user" ? "bg-indigo-600 text-white" : "bg-white border border-gray-200 text-gray-900"}`}>
               {m.tools?.length > 0 && (
                 <div className="flex flex-wrap gap-1 mb-1.5">{m.tools.map((t, j) => <span key={j} className="inline-flex items-center gap-1 text-[11px] bg-gray-100 text-gray-600 rounded px-1.5 py-0.5"><Wrench className="w-3 h-3" />{TOOL_LABEL[t] || t}</span>)}</div>
               )}
-              {m.content || (busy && i === messages.length - 1 ? "חושב…" : "")}
+              {m.role === "assistant" && m.content ? <AgentText text={m.content} /> : (m.content || (busy && i === messages.length - 1 ? "חושב…" : ""))}
             </div>
           </div>
         ))}
