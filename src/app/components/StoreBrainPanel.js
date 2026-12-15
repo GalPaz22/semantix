@@ -3,7 +3,7 @@
 // Store brain: every layer of the site on one screen, an agent that sees all of it,
 // and an MCP export so the same tools work from Claude or any MCP client.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Brain, Send, RefreshCw, Copy, Check, KeyRound, Trash2, Search, MessageCircle, ShoppingCart, Receipt, Users, LayoutGrid, Package, Wrench } from "lucide-react";
+import { Brain, Send, RefreshCw, Copy, Check, KeyRound, Trash2, Search, MessageCircle, ShoppingCart, Receipt, Users, LayoutGrid, Package, Wrench, ShieldCheck, CheckCircle2, AlertTriangle, XCircle, MinusCircle } from "lucide-react";
 
 const nf = new Intl.NumberFormat("he-IL");
 const money = (n) => (n == null ? "–" : `₪${nf.format(Math.round(n))}`);
@@ -99,6 +99,50 @@ function CopyButton({ text }) {
   );
 }
 
+
+// Status always carries an icon and a word, never colour alone.
+const HEALTH_STATUS = {
+  ok: { label: "תקין", icon: CheckCircle2, cls: "text-emerald-700" },
+  warn: { label: "חלקי", icon: AlertTriangle, cls: "text-amber-700" },
+  bad: { label: "בעייתי", icon: XCircle, cls: "text-rose-700" },
+  missing: { label: "לא נאסף", icon: MinusCircle, cls: "text-gray-500" },
+};
+
+function DataHealth({ health }) {
+  const [open, setOpen] = useState(false);
+  if (!health) return null;
+  const tone = health.score >= 85 ? "border-emerald-200 bg-emerald-50" : health.score >= 60 ? "border-amber-200 bg-amber-50" : "border-rose-200 bg-rose-50";
+  const problems = health.checks.filter((c) => c.status === "bad" || c.status === "warn").length;
+  return (
+    <section className={`rounded-xl border p-4 ${tone}`}>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="w-full flex flex-wrap items-center justify-between gap-2 text-right" aria-expanded={open}>
+        <span className="flex items-center gap-2 font-semibold text-gray-900">
+          <ShieldCheck className="w-5 h-5 text-gray-700" />בריאות הנתונים: <span className="tabular-nums">{health.score ?? "–"}/100</span> · {health.grade}
+        </span>
+        <span className="text-sm text-gray-700">{problems ? `${problems} בדיקות דורשות טיפול · ` : ""}{open ? "הסתרה" : "פירוט"}</span>
+      </button>
+      {open && (
+        <ul className="mt-3 divide-y divide-white/70">
+          {health.checks.map((c) => {
+            const st = HEALTH_STATUS[c.status] || HEALTH_STATUS.missing;
+            const Icon = st.icon;
+            return (
+              <li key={c.key} className="py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 font-medium text-gray-900"><Icon className={`w-4 h-4 ${st.cls}`} aria-hidden="true" />{c.title}<span className={`text-xs ${st.cls}`}>({st.label})</span></span>
+                  {c.value != null && <span className="tabular-nums text-gray-800 shrink-0">{c.value}</span>}
+                </div>
+                <p className="mt-1 text-gray-700">{c.detail}</p>
+                {c.fix && <p className="mt-1 text-gray-600"><span className="font-medium">מה מתקן:</span> {c.fix}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function McpExport({ dbName }) {
   const [tokens, setTokens] = useState([]);
   const [fresh, setFresh] = useState(null);
@@ -138,7 +182,7 @@ function McpExport({ dbName }) {
 
   return (
     <Layer icon={KeyRound} title="ייצוא MCP" note="קריאה בלבד: הטוקן פותח את כל שכבות החנות הזו, ובלי פרטים אישיים של קונים. מי שמחזיק אותו רואה את נתוני החנות, אז שומרים עליו כמו על סיסמה.">
-      <p className="text-sm text-gray-600 mb-3">מחברים את Claude או כל לקוח MCP לנתוני החנות: 11 כלים (תנועה, חיפוש, צ'אטבוט, עגלות, הזמנות, קטגוריות, קטלוג, מסע קונה) ו-6 סקילים מוכנים.</p>
+      <p className="text-sm text-gray-600 mb-3">מחברים את Claude או כל לקוח MCP לנתוני החנות: 12 כלים (בריאות נתונים, תנועה, חיפוש, צ'אטבוט, עגלות, הזמנות, קטגוריות, קטלוג, מסע קונה) ו-6 סקילים מוכנים.</p>
       <div className="flex gap-2 mb-3">
         <input value={label} onChange={(e) => setLabel(e.target.value)} className="flex-1 border border-gray-300 rounded-lg px-3 py-1.5 text-sm" placeholder="שם לטוקן (למשל: Claude של המנהל)" aria-label="שם הטוקן" />
         <button type="button" onClick={create} disabled={busy} className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm rounded-lg px-3 py-1.5 disabled:opacity-50">יצירת טוקן</button>
@@ -328,10 +372,11 @@ export default function StoreBrainPanel({ session, onboarding }) {
       {isAdmin && !dbName && !data && <div className="text-sm text-gray-600">בחרו חנות (dbName) כדי לטעון את כל השכבות שלה.</div>}
 
       {data && (<>
+        <DataHealth health={data.data_health} />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Kpi label="הכנסה (הזמנות ששולמו)" value={money(k.revenue?.value)} change={k.revenue?.change_pct} hint={`מול ${days} הימים הקודמים`} />
           <Kpi label="הזמנות" value={num(k.paid_orders?.value)} change={k.paid_orders?.change_pct} hint={`הזמנה ממוצעת ${money(k.avg_order_value)}`} />
-          <Kpi label="מבקרים ביום (ממוצע)" value={num(k.avg_daily_visitors)} hint="סשנים עם אירוע כלשהו באתר" />
+          <Kpi label="מבקרים ביום (ממוצע)" value={k.avg_daily_visitors_range && k.avg_daily_visitors_range.low !== k.avg_daily_visitors_range.high ? `\u2066${num(k.avg_daily_visitors_range.low)}–${num(k.avg_daily_visitors_range.high)}\u2069` : num(k.avg_daily_visitors)} hint="קונים שעשו פעולה באתר, אחרי איחוד מזהים" />
           <Kpi label="ערך שנשאר בעגלות" value={money(k.abandoned_value)} hint={`${num(k.cart_sessions?.value)} סשנים עם עגלה`} />
           <Kpi label="חיפושים" value={num(k.searches?.value)} change={k.searches?.change_pct} />
           <Kpi label="חיפושים בלי תוצאות" value={pct(k.zero_result_rate_pct?.value)} hint={`קודם ${pct(k.zero_result_rate_pct?.previous)}`} />

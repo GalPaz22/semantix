@@ -126,3 +126,27 @@ test('windows are clamped and the previous period ends where this one starts', (
   assert.equal(windowFor(9999, now).days, 365);
   assert.equal(windowFor('x', now).days, 30);
 });
+
+import { buildIdentity, idFamily } from '../lib/store-brain/identity.js';
+
+test('ids reported on one order become one shopper, named by the browser id', () => {
+  const id = buildIdentity([['sess_server1', 'sess-browser1'], ['sess-browser1', 'sess-browser2'], ['sess_lonely']]);
+  assert.equal(id.canon('sess_server1'), id.canon('sess-browser2'));
+  assert.equal(idFamily(id.canon('sess_server1')), 'browser');
+  assert.equal(id.canon('sess_lonely'), 'sess_lonely');
+  assert.equal(id.canon('never-seen'), 'never-seen');
+  assert.equal(id.joined, 2);
+});
+
+test('a shared id does not swallow everyone: groups stop growing past the cap', () => {
+  const pairs = Array.from({ length: 40 }, (_, i) => ['sess_shared', `sess-b${i}`]);
+  const id = buildIdentity(pairs);
+  const groups = new Set(Array.from({ length: 40 }, (_, i) => id.canon(`sess-b${i}`)));
+  assert.ok(groups.size > 1);
+  assert.ok(id.joined <= 24);
+});
+
+test('data_health is a read-only MCP tool', async () => {
+  const { body } = await handleMcpRequest(call('tools/list'), {});
+  assert.ok(body.result.tools.some((t) => t.name === 'data_health' && t.annotations.readOnlyHint));
+});
