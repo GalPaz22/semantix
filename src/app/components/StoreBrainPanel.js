@@ -242,8 +242,19 @@ function Agent({ dbName }) {
 export default function StoreBrainPanel({ session, onboarding }) {
   const isAdmin = session?.user?.email?.toLowerCase() === "galpaz2210@gmail.com";
   const ownDb = onboarding?.credentials?.dbName || onboarding?.dbName || "";
-  const [dbName, setDbName] = useState(ownDb);
-  const [draftDb, setDraftDb] = useState(ownDb);
+  // The admin's chosen store survives the panel remounting (the dashboard
+  // re-renders panels when the session refreshes).
+  const remembered = () => (typeof window !== "undefined" && isAdmin && window.localStorage.getItem("storeBrainDb")) || "";
+  const [dbName, setDbNameState] = useState(() => remembered() || ownDb);
+  const [draftDb, setDraftDb] = useState(() => remembered() || ownDb);
+  const setDbName = (value) => {
+    setDbNameState(value);
+    if (isAdmin && typeof window !== "undefined") window.localStorage.setItem("storeBrainDb", value);
+  };
+  useEffect(() => {
+    if (!dbName && ownDb) { setDbNameState(ownDb); setDraftDb(ownDb); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownDb]);
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -260,7 +271,7 @@ export default function StoreBrainPanel({ session, onboarding }) {
       setData(json);
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days]);
+  useEffect(() => { if (dbName || !isAdmin) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days]);
 
   const L = data?.layers || {};
   const k = data?.kpis || {};
@@ -290,6 +301,7 @@ export default function StoreBrainPanel({ session, onboarding }) {
 
       {error && <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg p-3 text-sm">{error}</div>}
       {loading && !data && <div className="text-sm text-gray-500">טוען את כל השכבות…</div>}
+      {isAdmin && !dbName && !data && <div className="text-sm text-gray-600">בחרו חנות (dbName) כדי לטעון את כל השכבות שלה.</div>}
 
       {data && (<>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
