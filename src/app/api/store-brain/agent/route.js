@@ -6,7 +6,7 @@ import { runStoreTool } from '/lib/store-brain/registry';
 import { runStoreAgent, skillPrompt } from '/lib/store-brain/agent';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));

@@ -1,6 +1,6 @@
 // The same MCP endpoint with the token in the path, for clients that cannot send
 // an Authorization header (claude.ai custom connectors). Treat the URL as a secret.
-import { handleMcpHttp } from '../route';
+import { handleMcpHttp, methodNotAllowed } from '/lib/store-brain/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,6 +10,4 @@ export async function POST(request, { params }) {
   return handleMcpHttp(request, params?.token);
 }
 
-export async function GET() {
-  return new Response(JSON.stringify({ error: 'Use POST (MCP Streamable HTTP).' }), { status: 405, headers: { 'Content-Type': 'application/json', Allow: 'POST' } });
-}
+export const GET = methodNotAllowed;
