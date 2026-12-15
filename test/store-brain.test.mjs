@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleMcpRequest, SUPPORTED_VERSIONS } from '../lib/store-brain/mcp.js';
+import { scrub, TOOL_LIST, STORE_TOOLS } from '../lib/store-brain/registry.js';
+import { createToken, resolveToken, hashToken, revokeToken, listTokens } from '../lib/store-brain/tokens.js';
+import { SKILLS } from '../lib/store-brain/skills.js';
+import { windowFor } from '../lib/store-brain/layers.js';
+
+// A tiny in-memory stand-in for the Mongo calls the tokens and catalog tool make.
+function fakeDb(seed = {}) {
+  const data = Object.fromEntries(Object.entries(seed).map(([k, v]) => [k, [...v]]));
+  const matches = (doc, q) => Object.entries(q).every(([k, v]) => {
+    if (k === '$or') return v.some((sub) => matches(doc, sub));
+    if (k === '$and') return v.every((sub) => matches(doc, sub));
+    if (v && typeof v === 'object' && !(v instanceof Date) && !v._bsontype) {
+      if ('$exists' in v) return (doc[k] !== undefined) === v.$exists;
+      if ('$size' in v) return Array.isArray(doc[k]) && doc[k].length === v.$size;
+      if ('$in' in v) return v.$in.includes(doc[k]);
+      return false;
+    }
+    if (v === null) return doc[k] == null;
+    return String(doc[k]) === String(v);
+  });
+  return {
+    data,
+    listCollections: () => ({ toArray: async () => [] }),
+    collection: (name) => {
+      data[name] ||= [];
+      const rows = data[name];
+      return {
+        insertOne: async (doc) => { const _id = `id${rows.length + 1}`; rows.push({ _id, ...doc }); return { insertedId: _id }; },
+        findOne: async (q) => rows.find((r) => matches(r, q)) || null,
+        find: (q) => ({ toArray: async () => rows.filter((r) => matches(r, q)) }),
+        updateOne: async (q, u) => { const r = rows.find((x) => matches(x, q)); if (r) Object.assign(r, u.$set); return { modifiedCount: r ? 1 : 0 }; },
+        estimatedDocumentCount: async () => rows.length,
+        countDocuments: async (q) => rows.filter((r) => matches(r, q)).length,
+      };
+    },
+  };
+}
+
+const call = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, params });
+
+test('initialize answers with a supported protocol version, tools and prompts', async () => {
+  const { status, body } = await handleMcpRequest(call('initialize', { protocolVersion: '2025-03-26' }), { dbName: 'garmin' });
+  assert.equal(status, 200);
+  assert.equal(body.result.protocolVersion, '2025-03-26');
+  assert.ok(body.result.capabilities.tools && body.result.capabilities.prompts);
+  assert.match(body.result.serverInfo.title, /garmin/);
+  const unknown = await handleMcpRequest(call('initialize', { protocolVersion: '1999-01-01' }), { dbName: 'x' });
+  assert.equal(unknown.body.result.protocolVersion, SUPPORTED_VERSIONS[0]);
+});
+
+test('notifications get 202 with no body; batches answer only the requests', async () => {
+  const note = await handleMcpRequest({ jsonrpc: '2.0', method: 'notifications/initialized' }, {});
+  assert.deepEqual(note, { status: 202, body: null });
+  const batch = await handleMcpRequest([{ jsonrpc: '2.0', method: 'notifications/initialized' }, call('ping', {}, 7)], {});
+  assert.equal(batch.body.length, 1);
+  assert.equal(batch.body[0].id, 7);
+});
+
+test('tools/list shows every layer as a read-only tool with a schema', async () => {
+  const { body } = await handleMcpRequest(call('tools/list'), {});
+  const names = body.result.tools.map((t) => t.name);
+  for (const layer of ['store_snapshot', 'traffic', 'search', 'concierge', 'cart', 'orders', 'categories', 'catalog', 'shopper_journey']) assert.ok(names.includes(layer), layer);
+  for (const t of body.result.tools) {
+    assert.equal(t.inputSchema.type, 'object');
+    assert.equal(t.annotations.readOnlyHint, true);
+  }
+});
+
+test('tools/call runs against the token store only and reports tool errors in the result', async () => {
+  const db = fakeDb({ products: [{ id: 1, stockStatus: 'instock', onSale: true, category: ['שעונים'], embedding: [1] }, { id: 2, stockStatus: 'outofstock', category: [], categories: [] }] });
+  let calls = 0;
+  const { body } = await handleMcpRequest(call('tools/call', { name: 'catalog', arguments: { dbName: 'someone-else' } }), { db, dbName: 'garmin', onCall: () => calls++ });
+  const data = JSON.parse(body.result.content[0].text);
+  assert.equal(data.products, 2);
+  assert.equal(data.in_stock, 1);
+  assert.equal(data.without_category, 1);
+  assert.equal(calls, 1);
+  const bad = await handleMcpRequest(call('tools/call', { name: 'shopper_journey', arguments: {} }), { db, dbName: 'garmin' });
+  assert.equal(bad.body.result.isError, true);
+  const unknown = await handleMcpRequest(call('tools/call', { name: 'drop_database' }), { db });
+  assert.equal(unknown.body.error.code, -32602);
+});
+
+test('prompts are the built-in skills and carry the agent guide', async () => {
+  const list = await handleMcpRequest(call('prompts/list'), {});
+  assert.deepEqual(list.body.result.prompts.map((p) => p.name), SKILLS.map((s) => s.name));
+  const got = await handleMcpRequest(call('prompts/get', { name: 'weekly_report', arguments: { days: 14 } }), {});
+  const text = got.body.result.messages[0].content.text;
+  assert.match(text, /store_snapshot/);
+  assert.match(text, /14/);
+  assert.match(text, /אל תמציא מספרים/);
+});
+
+test('scrub removes personal fields and e-mails anywhere in a result', () => {
+  const out = scrub({ a: 1, email: 'x@y.com', nested: [{ phone: '050', first_name: 'דנה', note: 'כתבה מ dana@shop.co.il', ip_address: '1.2.3.4', ok: true }], user_agent: 'Mozilla', searchEngine: 'me@x.com', at: new Date('2026-12-15T00:00:00Z') });
+  assert.deepEqual(out, { a: 1, nested: [{ note: 'כתבה מ [email]', ok: true }], at: '2026-12-15T00:00:00.000Z' });
+});
+
+test('every tool schema only advertises arguments the tool reads', () => {
+  for (const t of TOOL_LIST) assert.deepEqual(Object.keys(t.inputSchema.properties), Object.keys(STORE_TOOLS[t.name].properties));
+});
+
+test('tokens are shown once, stored hashed, scoped to one store and revocable', async () => {
+  const db = fakeDb();
+  const made = await createToken(db, { dbName: 'garmin', label: 'Claude', createdBy: 'a@b.c' });
+  assert.match(made.token, /^smx_mcp_[\w-]{32}$/);
+  const stored = db.data.mcp_tokens[0];
+  assert.equal(stored.hash, hashToken(made.token));
+  assert.ok(!JSON.stringify(stored).includes(made.token));
+  assert.equal((await resolveToken(db, made.token)).dbName, 'garmin');
+  assert.equal(await resolveToken(db, made.token + 'x'), null);
+  assert.equal(await resolveToken(db, 'not-a-token'), null);
+  assert.equal((await listTokens(db, 'garmin')).length, 1);
+  stored.revoked_at = new Date();
+  assert.equal(await resolveToken(db, made.token), null);
+});
+
+test('windows are clamped and the previous period ends where this one starts', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  const w = windowFor(7, now);
+  assert.equal(w.to.getTime() - w.from.getTime(), 7 * 86400000);
+  assert.equal(w.from.getTime() - w.prevFrom.getTime(), 7 * 86400000);
+  assert.equal(windowFor(9999, now).days, 365);
+  assert.equal(windowFor('x', now).days, 30);
+});

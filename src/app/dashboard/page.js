@@ -10,6 +10,8 @@ import AdminPanel from '../components/AdminPanel';
 import AdminTenantDashboardPicker from '../components/AdminTenantDashboardPicker';
 import DemoPanel from '../components/DemoPanel';
 import DataAgentPanel from '../components/DataAgentPanel';
+import StoreBrainPanel from '../components/StoreBrainPanel';
+import { Brain } from 'lucide-react';
 import PinnedResultsPanel from '../components/PinnedResultsPanel';
 // Import the subscription-related components at the top
 import { useUserDetails } from '../hooks/useUserDetails';
@@ -2390,6 +2392,7 @@ function DashboardPinnedResultsPanel({ onboarding }) {
 const ADMIN_EMAIL = "galpaz2210@gmail.com";
 const PANELS = [
   { id: "analytics", label: "אנליטיקות", component: AnalyticsPanel, icon: BarChart3 },
+  { id: "store-brain", label: "מוח החנות", component: StoreBrainPanel, icon: Brain, adminOnly: true },
   { id: "agent", label: "סוכן נתונים", component: DataAgentPanel, icon: Sparkles, adminOnly: true },
   { id: "client-demo", label: "דאשבורד לקוח", icon: LayoutDashboard, external: true, link: "/dashboard/client", adminOnly: true },
   { id: "products", label: "מוצרים", component: ProductsPanel, icon: Package },
