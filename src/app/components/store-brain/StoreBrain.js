@@ -318,7 +318,8 @@ const SCREENS = { journey: JourneyScreen, cart: CartScreen, search: SearchScreen
 
 // ── Agent console ─────────────────────────────────────────────────────────────
 function inline(text, key) {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") ? <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong> : part));
+  return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((part, i) => (part.startsWith("**") && part.endsWith("**") ? <strong key={`${key}-${i}`}>{part.slice(2, -2)}</strong>
+    : part.length > 2 && part.startsWith("*") && part.endsWith("*") ? <em key={`${key}-${i}`} style={{ color: "var(--paper-2)" }}>{part.slice(1, -1)}</em> : part));
 }
 function AgentText({ text }) {
   return (
@@ -499,7 +500,7 @@ export default function StoreBrain({ session, embedded = false, fontClass = "" }
 
   const k = snap?.kpis || {}; const L = snap?.layers || {};
   const railMeta = useMemo(() => ({
-    home: money(k.revenue?.value), journey: range(k.avg_daily_visitors_range, k.avg_daily_visitors), cart: short(k.abandoned_value) && `₪${short(k.abandoned_value)}`,
+    home: money(k.revenue?.value), journey: range(k.avg_daily_visitors_range, k.avg_daily_visitors), cart: k.abandoned_value == null ? "" : `₪${short(k.abandoned_value)}`,
     search: pct(k.zero_result_rate_pct?.value), concierge: k.concierge_conversations == null ? "—" : num(k.concierge_conversations),
     campaigns: snap?.data_health?.checks?.find((c) => c.key === "attribution")?.value, merch: pct(L.catalog?.in_stock_pct), data: snap?.data_health ? `${snap.data_health.score}/100` : null,
   }), [snap]); // eslint-disable-line react-hooks/exhaustive-deps
