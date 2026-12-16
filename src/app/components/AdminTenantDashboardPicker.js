@@ -32,7 +32,7 @@ export default function AdminTenantDashboardPicker() {
           <option value="">{loading ? 'טוען חנויות…' : 'בחר חנות'}</option>
           {stores.map(store => <option key={store.dbName} value={store.dbName}>{store.name === store.dbName ? store.dbName : `${store.name} (${store.dbName})`}</option>)}
         </select>
-        {selectedStore ? <Link href={`/dashboard/client?panel=analytics&store=${encodeURIComponent(selectedStore)}`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">פתח דאשבורד<ArrowUpLeft className="h-4 w-4" /></Link>
+        {selectedStore ? <Link href={`/dashboard/brain?store=${encodeURIComponent(selectedStore)}`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">פתח דאשבורד<ArrowUpLeft className="h-4 w-4" /></Link>
           : <button disabled className="rounded-xl bg-slate-100 px-4 py-2.5 text-sm text-slate-400">פתח דאשבורד</button>}
       </div>
     </div>

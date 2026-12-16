@@ -5,11 +5,11 @@
 // wired to it, each showing what it is plugged into and the state of its area.
 // The chat with an agent opens in a side panel; when the orchestrator delegates,
 // the wire to that agent lights up.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
-  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot,
+  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import { OptimizerProvider } from "../client-demo/OptimizerContext";
@@ -19,6 +19,11 @@ import ActiveCampaignsPanel from "../client-demo/ActiveCampaignsPanel";
 import ResultsPanel from "../client-demo/ResultsPanel";
 import ClientProductsPanel from "../client-demo/ClientProductsPanel";
 import ClientChatbotPanel from "../client-demo/ClientChatbotPanel";
+import ClientAnalyticsPanel from "../client-demo/ClientAnalyticsPanel";
+import CarmellaPanel from "../client-demo/CarmellaPanel";
+import TakeoverAnalyticsPanel from "../client-demo/TakeoverAnalyticsPanel";
+import CustomerJourneysPanel from "../client-demo/CustomerJourneysPanel";
+import SearchDemoPanel from "../client-demo/SearchDemoPanel";
 import "./brain.css";
 
 const nf = new Intl.NumberFormat("he-IL");
@@ -633,7 +638,7 @@ function ProfilesPage({ d, query, reload }) {
     <h2 className="sb-h2">{status === "ready" || status === "stale" ? "פרסונות הקונים" : "האווטארים"}<small>{status === "ready" || status === "stale" ? "קהלים שנבנו מההזמנות ששולמו" : "קבוצות קונים לפי מה שקנו"} · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
     <div className="sb-agents">{p.avatars.map((a, i) => <AvatarCard key={a.name} a={a} i={i} />)}</div>
     {p.decision_time_known === false && <p className="sb-note">זמן ההחלטה לא נמדד בחנות הזו: מזהה הקונה מתחלף בכל ביקור, אז אי אפשר לדעת מתי הוא הגיע לראשונה.</p>}
-    <p className="sb-note">השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/client">לפרופיל של כל לקוח</a></p>
+    <p className="sb-note">השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/brain?view=customers">לפרופיל של כל לקוח</a></p>
   </>);
 }
 
@@ -688,7 +693,7 @@ function ChatPanel({ desk, initial, dbName, convo, setConvo, setWorking, onClose
   async function ask(text) {
     if (busy || !text.trim()) return;
     const history = convo.messages.map(({ role, content }) => ({ role, content }));
-    const update = (fn) => setConvo((c) => { const m = [...c.messages]; m[m.length - 1] = fn({ ...m[m.length - 1] }); return { ...c, messages: m }; });
+    const update = (fn) => setConvo((c) => { const m = [...c.messages]; const last = m[m.length - 1]; if (!last || last.role !== "assistant") return c; m[m.length - 1] = fn({ tools: [], wires: [], ...last }); return { ...c, messages: m }; });
     setConvo((c) => ({ busy: true, messages: [...c.messages, { role: "user", content: text }, { role: "assistant", content: "", tools: [], wires: [] }] }));
     setInput("");
     try {
@@ -842,10 +847,12 @@ function ConnectionsPanel({ dbName, onClose, onChanged }) {
 // store-management tools of the client dashboard (embedded as they are).
 const VIEWS = {
   home: { label: "מרכז הפיקוד", Icon: Workflow, desk: "home", title: "מרכז הפיקוד", sub: "כל סוכן, למה הוא מחובר ומה מצב הגזרה שלו. כולם מדווחים למתאם." },
+  analytics: { label: "אנליטיקות חיפוש", Icon: BarChart3, optimizer: "analytics", title: "אנליטיקות חיפוש", sub: "מה מחפשים, מה ממיר ומה כדאי לבדוק." },
+  impact: { label: "אימפקט הקונסיירז׳", Icon: Route, optimizer: "journeys", feature: "journeys", title: "אימפקט הקונסיירז׳", sub: "מסעות של קונים שדיברו עם הצ׳אט, עד ההזמנה." },
   approvals: { label: "אישורים", Icon: Inbox, desk: "home", title: "אישורים", sub: "פעולות שהסוכנים הציעו: קמפיינים, קהלים ודיוור. שום דבר לא רץ בלי אישור." },
   campaigns: { label: "קמפיינים", Icon: Megaphone, desk: "campaigns" },
   messaging: { label: "אימייל ו-SMS", Icon: Mail, desk: "messaging" },
-  customers: { label: "פרופילי לקוחות", Icon: UserRound, desk: "profiles", optimizer: "profiles", title: "פרופילי לקוחות", sub: "כל לקוח מזוהה: חיפושים, שיחות, הזמנות וגלישה באתר." },
+  customers: { label: "פרופילי לקוחות", Icon: UserRound, desk: "profiles", optimizer: "profiles", feature: "profiles", title: "פרופילי לקוחות", sub: "כל לקוח מזוהה: חיפושים, שיחות, הזמנות וגלישה באתר." },
   profiles: { label: "אווטארים", Icon: Users, desk: "profiles", title: "אווטארים של קהל הלקוחות", sub: "קבוצות קונים לפי מה שקנו ואיך הם קונים, עם פעולה לכל קבוצה." },
   journey: { label: "מסע לקוח", Icon: Route, desk: "journey" },
   cart: { label: "עגלות", Icon: ShoppingCart, desk: "cart" },
@@ -855,31 +862,53 @@ const VIEWS = {
   data: { label: "אמינות נתונים", Icon: ShieldCheck, desk: "data" },
   "m-suggestions": { label: "הצעות לשיפור", Icon: Lightbulb, optimizer: "suggestions", title: "הצעות לשיפור", sub: "הצעות שבועיות לשיפור החיפוש והמכירות." },
   "m-promos": { label: "קידומים פעילים", Icon: Zap, optimizer: "campaigns", title: "קידומים פעילים", sub: "מוצרים וקטגוריות שמקודמים עכשיו בתוצאות." },
+  "m-demo": { label: "דמו חיפוש", Icon: MonitorPlay, optimizer: "search-demo", title: "דמו חיפוש", sub: "לנסות חיפושים כמו קונה באתר." },
   "m-results": { label: "סידור תוצאות", Icon: ListOrdered, optimizer: "results", title: "סידור תוצאות", sub: "איך התוצאות מסודרות לכל חיפוש." },
   "m-products": { label: "ניהול מוצרים", Icon: SlidersHorizontal, optimizer: "products", title: "ניהול מוצרים", sub: "הסתרה, הבלטה ותיקון מוצרים בחיפוש." },
-  "m-chatbot": { label: "הגדרות צ'אטבוט", Icon: Bot, optimizer: "agent", title: "הגדרות צ'אטבוט", sub: "ההנחיות והידע של הצ'אטבוט בחנות." },
+  "m-chatbot": { label: "הגדרות צ'אטבוט", Icon: Bot, optimizer: "agent", lockable: "agent", title: "הגדרות צ'אטבוט", sub: "ההנחיות והידע של הצ'אטבוט בחנות." },
 };
 const NAV = [
-  { items: ["home", "approvals"] },
+  { items: ["home", "approvals", "analytics"] },
   { group: "שיווק", items: ["campaigns", "messaging"] },
-  { group: "לקוחות", items: ["customers", "profiles"] },
+  { group: "לקוחות", items: ["customers", "profiles", "impact"] },
   { group: "סוכנים", items: ["journey", "cart", "search", "concierge", "merch", "data"] },
-  { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-results", "m-products", "m-chatbot"] },
+  { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-demo", "m-results", "m-products", "m-chatbot"] },
 ];
 // Client-dashboard panel ids (their onNavigate) → views here.
-const FROM_PANEL = { suggestions: "m-suggestions", campaigns: "m-promos", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers", analytics: "home", journeys: "journey" };
+export const FROM_PANEL = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers" };
+// Stores running a search experiment: the client dashboard showed them analytics only, and so does this.
+const ANALYTICS_ONLY_NAV = [{ items: ["analytics"] }];
 
-function ManagePanels({ view, go }) {
-  const nav = (id) => go(FROM_PANEL[id] || "home");
+// One embedded panel failing must not blank the whole interface.
+class PanelBoundary extends Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidUpdate(prev) { if (prev.view !== this.props.view && this.state.error) this.setState({ error: null }); }
+  render() {
+    if (this.state.error) return <div className="sb-banner err"><XCircle size={16} />הפאנל לא נטען ({String(this.state.error.message || this.state.error)}). נסו לרענן.</div>;
+    return this.props.children;
+  }
+}
+
+function ManagePanels({ view, go, dbName, analyticsOnly }) {
+  const [requests, setRequests] = useState({});
+  // Same contract as the client dashboard: onNavigate(panel, prompt, { query, conversationId }).
+  const nav = (id, prompt, options) => {
+    if (prompt || options?.query || options?.conversationId) setRequests((r) => ({ ...r, [id]: { text: prompt || "", query: options?.query || null, conversationId: options?.conversationId, nonce: Date.now() } }));
+    go(FROM_PANEL[id] || "home");
+  };
   const panel = VIEWS[view]?.optimizer;
   return (
     <div className="cm-manage">
+      {panel === "analytics" && (dbName === "carmella" ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={nav} />)}
+      {panel === "journeys" && <CustomerJourneysPanel visible incoming={requests.journeys} />}
+      {panel === "search-demo" && <SearchDemoPanel visible />}
       {panel === "profiles" && <ProfilesPanel visible />}
       {panel === "suggestions" && <WeeklySuggestionsPanel visible onNavigate={nav} />}
       {panel === "campaigns" && <ActiveCampaignsPanel visible onNavigate={nav} />}
-      {panel === "results" && <ResultsPanel onNavigate={nav} />}
+      {panel === "results" && <ResultsPanel onNavigate={nav} incoming={requests.results} />}
       {panel === "products" && <ClientProductsPanel visible onNavigate={nav} />}
-      {panel === "agent" && <ClientChatbotPanel visible onNavigate={nav} />}
+      {panel === "agent" && <ClientChatbotPanel visible onNavigate={nav} request={requests.agent} />}
     </div>
   );
 }
@@ -888,7 +917,11 @@ export default function StoreBrain({ session, embedded = false }) {
   const isAdmin = session?.user?.email?.toLowerCase() === "galpaz2210@gmail.com";
   const [dbName, setDbNameState] = useState("");
   const [draft, setDraft] = useState("");
-  useEffect(() => { const v = (isAdmin && window.localStorage.getItem("storeBrainDb")) || ""; setDbNameState(v); setDraft(v); }, [isAdmin]);
+  useEffect(() => {
+    // ?store= (links from the admin store picker and the old client dashboard) wins over the last store.
+    const v = (isAdmin && (new URLSearchParams(window.location.search).get("store") || window.localStorage.getItem("storeBrainDb"))) || "";
+    setDbNameState(v); setDraft(v);
+  }, [isAdmin]);
   const setDbName = (v) => { setDbNameState(v); if (isAdmin) window.localStorage.setItem("storeBrainDb", v); };
   const [view, setViewState] = useState("home");
   useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v && VIEWS[v]) setViewState(v); }, []);
@@ -909,29 +942,46 @@ export default function StoreBrain({ session, embedded = false }) {
   const [mcp, setMcp] = useState(false);
   const [conns, setConns] = useState(false);
   const [usedManage, setUsedManage] = useState(false);
+  const [access, setAccess] = useState(null);
+  useEffect(() => {
+    if (isAdmin && !dbName) return;
+    setAccess(null);
+    fetch(`/api/store-brain/access${isAdmin ? `?dbName=${encodeURIComponent(dbName)}` : ""}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setAccess(j); }).catch((e) => setAccess({ error: e.message }));
+  }, [isAdmin, dbName]);
+  const analyticsOnly = access?.access?.mode === "analytics-only";
+  const allowed = (id) => {
+    const v = VIEWS[id]; if (!v || !access || access.error) return id === "home";
+    if (analyticsOnly) return id === "analytics";
+    if (v.feature && !access.features?.[v.feature]) return false;
+    if (v.lockable && access.access?.lockedPanels?.includes(v.lockable)) return false;
+    return true;
+  };
+  const nav = analyticsOnly ? ANALYTICS_ONLY_NAV : NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length);
+  useEffect(() => { if (access && !access.error && !allowed(view)) setView(analyticsOnly ? "analytics" : "home"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [access, view]);
   const meta = VIEWS[view] || VIEWS.home;
   const deskId = meta.desk && !meta.optimizer && view !== "approvals" && view !== "home" ? meta.desk : null;
   const desk = DESKS.find((d) => d.id === (meta.desk || "home")) || DESKS[0];
-  const ready = !isAdmin || dbName;
+  const ready = (!isAdmin || dbName) && access && !access.error;
+  const brainReady = ready && !analyticsOnly;
   const params = (extra) => { const p = new URLSearchParams({ days: String(days), ...extra }); if (isAdmin && dbName) p.set("dbName", dbName); return p; };
   useEffect(() => { if (meta.optimizer) setUsedManage(true); }, [meta.optimizer]);
 
   async function loadHome() {
-    if (!ready) return;
+    if (!brainReady) return;
     setLoading(true); setError(null);
     try { const r = await fetch(`/api/store-brain/home?${params()}`); const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setHome(j); }
     catch (e) { setError(e.message); } finally { setLoading(false); }
   }
-  useEffect(() => { setHome(null); setPages({}); setConvos({}); loadHome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days, isAdmin]);
+  useEffect(() => { setHome(null); setPages({}); setConvos({}); loadHome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days, isAdmin, brainReady]);
 
   const pageKey = `${dbName}:${days}:${deskId}`;
   useEffect(() => {
-    if (!ready || !deskId || pages[pageKey]) return;
+    if (!brainReady || !deskId || pages[pageKey]) return;
     setPages((s) => ({ ...s, [pageKey]: { loading: true } }));
     fetch(`/api/store-brain/desk?${params({ desk: deskId })}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setPages((s) => ({ ...s, [pageKey]: { data: j.data } })); })
       .catch((e) => setPages((s) => ({ ...s, [pageKey]: { error: e.message } })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageKey, ready]);
+  }, [pageKey, brainReady]);
 
   const page = pages[pageKey];
   const Page = deskId && PAGES[deskId];
@@ -949,9 +999,9 @@ export default function StoreBrain({ session, embedded = false }) {
   return (
     <div className={`sb-root cm-root${embedded ? " sb-embedded" : ""}`}>
       <nav className="sb-side" aria-label="ניווט">
-        <div className="sb-brand"><span className="sb-brand-mark"><Brain size={18} /></span><div><b>מוח החנות</b><span dir="ltr">{home?.dbName || dbName || "—"}</span></div></div>
+        <div className="sb-brand"><span className="sb-brand-mark"><Brain size={18} /></span><div><b>מוח החנות</b><span dir="ltr">{home?.dbName || access?.dbName || dbName || "—"}</span></div></div>
         <div className="sb-nav">
-          {NAV.map((g, gi) => (
+          {nav.map((g, gi) => (
             <div key={gi} className="sb-nav-g">
               {g.group && <div className="sb-nav-gt">{g.group}</div>}
               <ul>
@@ -975,11 +1025,12 @@ export default function StoreBrain({ session, embedded = false }) {
         </div>
         <div className="sb-side-foot">
           {isAdmin && <form className="sb-row-flex" onSubmit={(e) => { e.preventDefault(); setDbName(draft.trim()); }}><input dir="ltr" className="sb-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="dbName" aria-label="חנות" /><button className="sb-btn">טעינה</button></form>}
-          <div className="sb-row-flex">
-            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setConns(true)} disabled={!ready}><Plug size={14} />חיבורים</button>
-            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setMcp(true)}><KeyRound size={14} />MCP</button>
+          {!analyticsOnly && <div className="sb-row-flex">
+            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setConns(true)} disabled={!brainReady}><Plug size={14} />חיבורים</button>
+            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setMcp(true)} disabled={!brainReady}><KeyRound size={14} />MCP</button>
             {embedded && <a className="sb-btn" href="/dashboard/brain" aria-label="מסך מלא"><Maximize2 size={14} /></a>}
-          </div>
+          </div>}
+          {analyticsOnly && <p className="sb-note" style={{ margin: 0, display: "flex", gap: 6 }}><LockKeyhole size={14} style={{ flexShrink: 0, marginTop: 2 }} />בזמן ניסוי החיפוש החשבון פתוח לאנליטיקות בלבד. שאר הכלים ייפתחו בהמשך.</p>}
         </div>
       </nav>
 
@@ -997,15 +1048,16 @@ export default function StoreBrain({ session, embedded = false }) {
           <div className="sb-row-flex">
             {!meta.optimizer && view !== "approvals" && <div className="sb-seg" role="group" aria-label="תקופה">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{d} ימים</button>)}</div>}
             {!meta.optimizer && <button type="button" className="sb-btn" onClick={refresh} aria-label="רענון"><RefreshCw size={14} className={loading ? "sb-spin" : ""} /></button>}
-            {meta.desk && <button type="button" className="sb-btn sb-btn-primary" onClick={() => ask(desk.id)} disabled={!ready}><Sparkles size={14} />{desk.orchestrator ? "שאל את המתאם" : `שאל את ${desk.agent}`}</button>}
+            {meta.desk && <button type="button" className="sb-btn sb-btn-primary" onClick={() => ask(desk.id)} disabled={!brainReady}><Sparkles size={14} />{desk.orchestrator ? "שאל את המתאם" : `שאל את ${desk.agent}`}</button>}
           </div>
         </header>
         <main className={`sb-content${view === "home" ? " cm-wide" : ""}`} key={view}>
           {error && <div className="sb-banner err"><XCircle size={16} />{error}</div>}
           {isAdmin && !dbName && <div className="sb-banner">בחרו חנות (dbName) בתחתית התפריט.</div>}
-          {ready && view === "home" && <CommandMap home={home} days={days} open={setView} ask={(id) => ask(id)} askCore={(t) => ask("home", t)} working={working} coreBusy={!!convos.home?.busy} goApprovals={() => setView("approvals")} />}
-          {ready && view === "approvals" && <ApprovalsPage dbName={isAdmin ? dbName : undefined} onChange={loadHome} />}
-          {ready && Page && (page?.data ? <Page d={page.data} query={params} dbName={isAdmin ? dbName : undefined} openConnections={() => setConns(true)} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} />
+          {access?.error && <div className="sb-banner err"><XCircle size={16} />{access.error}</div>}
+          {brainReady && view === "home" && <CommandMap home={home} days={days} open={setView} ask={(id) => ask(id)} askCore={(t) => ask("home", t)} working={working} coreBusy={!!convos.home?.busy} goApprovals={() => setView("approvals")} />}
+          {brainReady && view === "approvals" && <ApprovalsPage dbName={isAdmin ? dbName : undefined} onChange={loadHome} />}
+          {brainReady && Page && (page?.data ? <Page d={page.data} query={params} dbName={isAdmin ? dbName : undefined} openConnections={() => setConns(true)} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} />
             : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
               : <><div className="sb-card sb-skel" style={{ height: 88 }} /><div className="sb-grid-2"><div className="sb-card sb-skel" style={{ height: 300 }} /><div className="sb-card sb-skel" style={{ height: 300 }} /></div></>)}
         </main>
@@ -1013,7 +1065,7 @@ export default function StoreBrain({ session, embedded = false }) {
         {ready && usedManage && (
           <div className={meta.optimizer ? "sb-content cm-manage-wrap" : "cm-hidden"}>
             <OptimizerProvider key={dbName} isAdmin={isAdmin} store={isAdmin ? dbName : undefined}>
-              <ManagePanels view={meta.optimizer ? view : null} go={setView} />
+              <PanelBoundary view={view}><ManagePanels view={meta.optimizer ? view : null} go={setView} dbName={access?.dbName} analyticsOnly={analyticsOnly} /></PanelBoundary>
             </OptimizerProvider>
           </div>
         )}
