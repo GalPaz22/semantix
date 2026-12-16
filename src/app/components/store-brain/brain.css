@@ -91,6 +91,18 @@
 .sb-skel { background: linear-gradient(90deg, #eef0f3, #f6f7f9, #eef0f3); background-size: 200% 100%; animation: sb-sh 1.2s linear infinite; border-radius: 6px; }
 @keyframes sb-sh { to { background-position: -200% 0; } }
 
+/* Avatars */
+.sb-avatar { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.sb-avatar-badge { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; font-weight: 600; font-size: 15px; flex-shrink: 0; }
+.sb-avatar-shares { display: grid; gap: 6px; }
+.sb-share { display: grid; grid-template-columns: 70px 1fr 48px; gap: 10px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.sb-share-track { height: 8px; background: var(--neutral-bg); border-radius: 4px; overflow: hidden; }
+.sb-share-track > span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.sb-share b { color: var(--text); font-weight: 600; text-align: left; direction: ltr; }
+.sb-traits { display: flex; flex-wrap: wrap; gap: 6px; }
+.sb-traits span { font-size: 12px; background: var(--neutral-bg); color: var(--text-2); padding: 2px 8px; border-radius: 20px; }
+.sb-avatar-line { margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* Figures on desk pages */
 .sb-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
 .sb-fig { padding: 16px 20px; border-inline-start: 1px solid var(--line); }

@@ -6,7 +6,7 @@
 // editor-in-chief, who sends questions to the other agents and writes one answer.
 import { useEffect, useRef, useState } from "react";
 import {
-  Brain, LayoutDashboard, Route, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
+  Brain, LayoutDashboard, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
@@ -20,11 +20,11 @@ const ltr = (s) => `⁦${s}⁩`;
 const range = (r, fallback) => (r && r.low !== r.high ? ltr(`${num(r.low)}–${num(r.high)}`) : num(fallback));
 const dm = (day) => day.slice(5).split("-").reverse().join(".");
 
-const ICON = { home: LayoutDashboard, journey: Route, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, merch: Package, data: ShieldCheck };
+const ICON = { home: LayoutDashboard, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, merch: Package, data: ShieldCheck };
 const TONE = { good: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "לבדיקה", Icon: AlertTriangle }, bad: { label: "דורש טיפול", Icon: XCircle }, neutral: { label: "אין נתונים", Icon: MinusCircle } };
 const STATUS = { ok: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "חלקי", Icon: AlertTriangle }, bad: { label: "בעייתי", Icon: XCircle }, missing: { label: "לא נאסף", Icon: MinusCircle } };
 const TOOL_LABEL = {
-  store_snapshot: "תמונת מצב", data_health: "אמינות", traffic: "תנועה", search: "חיפוש", concierge: "צ'אטבוט", concierge_conversations: "שיחות",
+  profiles: "קהלים", store_snapshot: "תמונת מצב", data_health: "אמינות", traffic: "תנועה", search: "חיפוש", concierge: "צ'אטבוט", concierge_conversations: "שיחות",
   cart: "עגלות", orders: "הזמנות", categories: "קטגוריות", catalog: "קטלוג", product_lookup: "מוצר", shopper_journey: "מסע קונה", journey: "משפך", campaigns: "מקורות",
 };
 const REASON = { non_literal: "שאלה חופשית", no_results: "חיפוש בלי תוצאות", search: "מתוך החיפוש", out_of_stock: "מוצר שאזל", advice: "בקשת ייעוץ", unclear: "חיפוש לא ברור" };
@@ -268,7 +268,55 @@ function DataPage({ d }) {
   </>);
 }
 
-const PAGES = { journey: JourneyPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, merch: MerchPage, data: DataPage };
+
+function Share({ label, pct: p }) {
+  return <div className="sb-share"><span>{label}</span><span className="sb-share-track"><span style={{ width: `${Math.min(100, p || 0)}%` }} /></span><b className="sb-num">{pct(p)}</b></div>;
+}
+
+function AvatarCard({ a, i }) {
+  const traits = [
+    a.same_day_pct >= 60 && `${pct(a.same_day_pct)} קונים באותו יום`,
+    a.over_week_pct >= 12 && `${pct(a.over_week_pct)} מתלבטים יותר משבוע`,
+    a.searched_pct >= 15 && `${pct(a.searched_pct)} חיפשו לפני`,
+    a.concierge_pct >= 3 && `${pct(a.concierge_pct)} שאלו את הצ'אט`,
+    a.repeat_pct >= 8 && `${pct(a.repeat_pct)} חוזרים לקנות`,
+  ].filter(Boolean);
+  return (
+    <article className="sb-card sb-avatar">
+      <div className="sb-agent-h">
+        <span className="sb-avatar-badge">{String.fromCharCode(0x05D0 + i)}</span>
+        <div><b>{a.name}</b><span>{num(a.buyers)} קונים · הזמנה חציונית {money(a.median_order)}</span></div>
+      </div>
+      <div className="sb-avatar-shares">
+        <Share label="מההזמנות" pct={a.share_pct} />
+        <Share label="מההכנסה" pct={a.revenue_share_pct} />
+      </div>
+      {traits.length > 0 && <div className="sb-traits">{traits.map((t) => <span key={t}>{t}</span>)}</div>}
+      {a.top_products?.[0]?.product && <p className="sb-avatar-line"><span className="sb-muted">הכי נקנה:</span> {a.top_products[0].product}</p>}
+      {a.channels?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">מגיעים מ:</span> {a.channels.map((c) => `${c.key} ${pct(c.pct)}`).join(" · ")}{a.devices?.[0] ? ` · ${a.devices[0].key} ${pct(a.devices[0].pct)}` : ""}</p>}
+      {a.cities?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">ערים:</span> {a.cities.map((c) => c.key).join(", ")}</p>}
+      {a.channels?.length > 0 && <p className="sb-note" style={{ marginTop: 4 }}>מקור ידוע ל-{pct(a.source_known_pct)} מההזמנות של הקהל.</p>}
+    </article>
+  );
+}
+
+function ProfilesPage({ d }) {
+  const p = d.profiles; if (!p) return null;
+  if (!p.avatars?.length) return <div className="sb-banner"><MinusCircle size={16} />אין מספיק הזמנות ב-90 הימים האחרונים כדי לבנות קהלים.</div>;
+  return (<>
+    <Figs items={[
+      { k: "קונים", v: num(p.buyers), s: `${num(p.orders)} הזמנות ב-${p.days} ימים` },
+      { k: "קונים חוזרים", v: pct(p.repeat_buyers_pct) },
+      { k: "לקוחות מזוהים", v: num(p.identified_customers), s: "פרופיל עם פרטי קשר" },
+      { k: "הזמנות עם מקור", v: pct(p.orders_with_source_pct) },
+    ]} />
+    <h2 className="sb-h2">האווטארים<small>קבוצות קונים לפי מה שקנו · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
+    <div className="sb-agents">{p.avatars.map((a, i) => <AvatarCard key={a.name} a={a} i={i} />)}</div>
+    <p className="sb-note">זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/client">לפרופיל של כל לקוח</a></p>
+  </>);
+}
+
+const PAGES = { profiles: ProfilesPage, journey: JourneyPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, merch: MerchPage, data: DataPage };
 
 // ── Chat panel ────────────────────────────────────────────────────────────────
 function inline(text, key) {

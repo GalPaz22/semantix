@@ -17,14 +17,14 @@ export async function GET(request) {
   try {
     const db = store.client.db(store.dbName);
     const read = (tool, args) => cached(`${store.dbName}:${tool}:${JSON.stringify(args)}`, () => runStoreTool(db, tool, args));
-    const [snapshot, journey, campaigns, categories] = await Promise.all([
+    const [snapshot, journey, campaigns, categories, profiles] = await Promise.all([
       cached(`${store.dbName}:store_snapshot:${days}`, () => runStoreTool(db, 'store_snapshot', { days })),
-      read('journey', { days }), read('campaigns', { days, limit: 15 }), read('categories', { days, limit: 25 }),
+      read('journey', { days }), read('campaigns', { days, limit: 15 }), read('categories', { days, limit: 25 }), read('profiles', { days: 90 }),
     ]);
     return Response.json({
       dbName: store.dbName, days, kpis: snapshot.kpis, daily: snapshot.layers?.orders?.daily || [],
       data_health: snapshot.data_health && { score: snapshot.data_health.score, grade: snapshot.data_health.grade },
-      cards: agentCards({ snapshot, journey, campaigns, categories }),
+      cards: agentCards({ snapshot, journey, campaigns, categories, profiles }),
     });
   } catch (err) {
     console.error('[store-brain home]', err);
