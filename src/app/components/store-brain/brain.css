@@ -103,6 +103,13 @@
 .sb-traits span { font-size: 12px; background: var(--neutral-bg); color: var(--text-2); padding: 2px 8px; border-radius: 20px; }
 .sb-avatar-line { margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.sb-avatar-who { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
+.sb-avatar-action { display: flex; gap: 8px; align-items: flex-start; background: var(--accent-soft); color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+.sb-avatar-action svg { color: var(--accent-2); flex-shrink: 0; margin-top: 3px; }
+.sb-avatar-action b { display: block; font-size: 12px; color: var(--accent-2); font-weight: 600; margin-bottom: 1px; }
+.sb-spin { animation: sb-spin 1s linear infinite; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+
 /* Figures on desk pages */
 .sb-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
 .sb-fig { padding: 16px 20px; border-inline-start: 1px solid var(--line); }

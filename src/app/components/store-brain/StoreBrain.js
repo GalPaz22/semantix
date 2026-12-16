@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Brain, LayoutDashboard, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
-  CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft,
+  CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import "./brain.css";
@@ -291,17 +291,35 @@ function AvatarCard({ a, i }) {
         <Share label="מההזמנות" pct={a.share_pct} />
         <Share label="מההכנסה" pct={a.revenue_share_pct} />
       </div>
+      {a.who && <p className="sb-avatar-who">{a.who}</p>}
       {traits.length > 0 && <div className="sb-traits">{traits.map((t) => <span key={t}>{t}</span>)}</div>}
+      {a.action && <div className="sb-avatar-action"><Sparkles size={14} /><div><b>פעולה מומלצת</b><span>{a.action}</span></div></div>}
       {a.top_products?.[0]?.product && <p className="sb-avatar-line"><span className="sb-muted">הכי נקנה:</span> {a.top_products[0].product}</p>}
       {a.channels?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">מגיעים מ:</span> {a.channels.map((c) => `${c.key} ${pct(c.pct)}`).join(" · ")}{a.devices?.[0] ? ` · ${a.devices[0].key} ${pct(a.devices[0].pct)}` : ""}</p>}
       {a.cities?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">ערים:</span> {a.cities.map((c) => c.key).join(", ")}</p>}
+      {a.groups?.length > 1 && <p className="sb-avatar-line sb-muted" title={a.groups.join(", ")}>כולל: {a.groups.join(", ")}</p>}
       {a.channels?.length > 0 && <p className="sb-note" style={{ marginTop: 4 }}>מקור ידוע ל-{pct(a.source_known_pct)} מההזמנות של הקהל.</p>}
     </article>
   );
 }
 
-function ProfilesPage({ d }) {
-  const p = d.profiles; if (!p) return null;
+const personaRuns = new Set();
+function ProfilesPage({ d, query, reload }) {
+  const p = d.profiles;
+  const [building, setBuilding] = useState(false);
+  const [buildError, setBuildError] = useState(null);
+  const status = p?.personas_status;
+  useEffect(() => {
+    if (!query || !(status === "pending" || status === "stale")) return;
+    const q = query({}); const key = q.toString();
+    if (personaRuns.has(key)) return; personaRuns.add(key);
+    setBuilding(true);
+    fetch(`/api/store-brain/personas?${q}`, { method: "POST" })
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); reload?.(); })
+      .catch((e) => setBuildError(e.message)).finally(() => setBuilding(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+  if (!p) return null;
   if (!p.avatars?.length) return <div className="sb-banner"><MinusCircle size={16} />אין מספיק הזמנות ב-90 הימים האחרונים כדי לבנות קהלים.</div>;
   return (<>
     <Figs items={[
@@ -310,9 +328,12 @@ function ProfilesPage({ d }) {
       { k: "לקוחות מזוהים", v: num(p.identified_customers), s: "פרופיל עם פרטי קשר" },
       { k: "הזמנות עם מקור", v: pct(p.orders_with_source_pct) },
     ]} />
-    <h2 className="sb-h2">האווטארים<small>קבוצות קונים לפי מה שקנו · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
+    {(building || status === "pending") && !buildError && <div className="sb-banner"><Loader2 size={16} className="sb-spin" style={{ flexShrink: 0 }} /><span>בונה פרסונות של קונים מההזמנות (עד דקה). בינתיים מוצגות הקטגוריות.</span></div>}
+    {buildError && <div className="sb-banner"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>בניית הפרסונות לא הצליחה ({buildError}). מוצגות הקטגוריות; ננסה שוב בכניסה הבאה.</span></div>}
+    <h2 className="sb-h2">{status === "ready" || status === "stale" ? "פרסונות הקונים" : "האווטארים"}<small>{status === "ready" || status === "stale" ? "קהלים שנבנו מההזמנות ששולמו" : "קבוצות קונים לפי מה שקנו"} · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
     <div className="sb-agents">{p.avatars.map((a, i) => <AvatarCard key={a.name} a={a} i={i} />)}</div>
-    <p className="sb-note">זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/client">לפרופיל של כל לקוח</a></p>
+    {p.decision_time_known === false && <p className="sb-note">זמן ההחלטה לא נמדד בחנות הזו: מזהה הקונה מתחלף בכל ביקור, אז אי אפשר לדעת מתי הוא הגיע לראשונה.</p>}
+    <p className="sb-note">השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/client">לפרופיל של כל לקוח</a></p>
   </>);
 }
 
@@ -552,7 +573,7 @@ export default function StoreBrain({ session, embedded = false }) {
           {isAdmin && !dbName && <div className="sb-banner">בחרו חנות (dbName) בתחתית התפריט.</div>}
           {ready && (desk.orchestrator
             ? <Home home={home} days={days} open={setDeskId} ask={setChat} />
-            : page?.data ? <Page d={page.data} /> : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
+            : page?.data ? <Page d={page.data} query={params} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} /> : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
             : <><div className="sb-card sb-skel" style={{ height: 88 }} /><div className="sb-grid-2"><div className="sb-card sb-skel" style={{ height: 300 }} /><div className="sb-card sb-skel" style={{ height: 300 }} /></div></>)}
         </main>
       </div>
