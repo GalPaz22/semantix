@@ -156,10 +156,11 @@ function JourneyPage({ d }) {
 }
 
 function CartPage({ d }) {
-  const c = d.cart; if (!c) return null;
+  const c = d.cart; if (!c) return null; const g = c.ghost_carts;
   return (<>
+    {g?.pct_of_cart_sessions >= 10 && <div className="sb-banner"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><span>{num(g.sessions)} סשני עגלה ({pct(g.pct_of_cart_sessions)}) הוצאו מהחישוב: מוצר אחד בלי חיפוש, קליק או קופה, בכל שעות היממה. זה דפוס של זחלנים שעוקבים אחרי קישורי add-to-cart (למשל כפתור "קנייה מהירה" בלי nofollow), לא של קונים.</span></div>}
     <Figs items={[
-      { k: "נשאר בעגלות", v: money(c.abandoned_value), s: `${num(c.abandoned_carts)} עגלות`, alert: true },
+      { k: "נשאר בעגלות", v: c.abandoned_value == null ? "—" : money(c.abandoned_value), s: c.abandoned_value == null ? "החנות לא שולחת מחיר בעגלה" : `${num(c.abandoned_carts)} עגלות`, alert: c.abandoned_value != null },
       { k: "סשנים עם עגלה", v: num(c.cart_sessions) },
       { k: "הגיעו לקופה", v: pct(c.reached_checkout_pct) },
       { k: "הזמינו", v: pct(c.ordered_pct) },

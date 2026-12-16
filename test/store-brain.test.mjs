@@ -161,3 +161,27 @@ test('every desk uses only real tools, and the home desk is the one orchestrator
   }
   assert.deepEqual(DESKS.filter((d) => d.orchestrator).map((d) => d.id), ['home']);
 });
+
+import { ghostCartsFor } from '../lib/store-brain/ghosts.js';
+
+test('ghost carts: a lone server-side product add with no other activity is a ghost; shoppers are not', async () => {
+  const now = new Date();
+  const rows = {
+    cart: [
+      { session_id: 'sess_bot1', product_id: 1, price: 100, created_at: now },
+      { session_id: 'sess_bot1', product_id: 9, price: 0, created_at: now }, // gift rides along
+      { session_id: 'sess_real', product_id: 2, price: 50, created_at: now },
+      { session_id: 'sess_two', product_id: 3, price: 10, created_at: now },
+      { session_id: 'sess_two', product_id: 4, price: 10, created_at: now },
+      { session_id: 'sess-browser', product_id: 5, price: 10, created_at: now },
+    ],
+    product_clicks: [{ session_id: 'sess_real', timestamp: now }], queries: [], checkout_events: [],
+  };
+  const db = { databaseName: `t${Math.random()}`, collection: (name) => ({
+    find: () => ({ toArray: async () => rows[name] || [] }),
+    distinct: async (f) => [...new Set((rows[name] || []).map((r) => r[f]))],
+  }) };
+  const { ghosts, cartSessions } = await ghostCartsFor(db, new Date(now - 86400000), new Date(+now + 1000), { canon: (x) => x });
+  assert.equal(cartSessions, 4);
+  assert.deepEqual([...ghosts], ['sess_bot1']);
+});
