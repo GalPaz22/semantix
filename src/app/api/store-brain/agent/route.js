@@ -1,9 +1,10 @@
-// Streams the store agent as NDJSON lines: {type:'tool'|'text'|'error', ...}.
+// Streams a desk agent (body.desk, default home = the orchestrator) as NDJSON lines: {type:'tool'|'text'|'error', ...}.
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '../../auth/[...nextauth]/route';
 import { resolveBrainStore } from '/lib/store-brain/access';
 import { runStoreTool } from '/lib/store-brain/registry';
-import { runStoreAgent, skillPrompt } from '/lib/store-brain/agent';
+import { runDesk, skillPrompt } from '/lib/store-brain/agent';
+import { cached } from '/lib/store-brain/cache';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -31,8 +32,8 @@ export async function POST(request) {
       const send = (event) => controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
       try {
         send({ type: 'tool', name: 'store_snapshot', args: { days: 7 } });
-        const snapshot = await runStoreTool(db, 'store_snapshot', { days: 7 });
-        for await (const event of runStoreAgent({ db, dbName: store.dbName, snapshot, messages: history })) send(event);
+        const snapshot = await cached(`${store.dbName}:store_snapshot:7`, () => runStoreTool(db, 'store_snapshot', { days: 7 }));
+        for await (const event of runDesk({ db, deskId: typeof body.desk === 'string' ? body.desk : 'home', dbName: store.dbName, snapshot, messages: history })) send(event);
       } catch (err) {
         console.error('[store-brain agent]', err);
         send({ type: 'error', message: err.message });

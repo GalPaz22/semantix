@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '../../auth/[...nextauth]/route';
 import { resolveBrainStore } from '/lib/store-brain/access';
 import { runStoreTool } from '/lib/store-brain/registry';
+import { cached } from '/lib/store-brain/cache';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -14,8 +15,8 @@ export async function GET(request) {
   try {
     const db = store.client.db(store.dbName);
     const [snapshot, categories] = await Promise.all([
-      runStoreTool(db, 'store_snapshot', { days }),
-      runStoreTool(db, 'categories', { days, limit: 12 }),
+      cached(`${store.dbName}:store_snapshot:${days}`, () => runStoreTool(db, 'store_snapshot', { days })),
+      cached(`${store.dbName}:categories:${days}`, () => runStoreTool(db, 'categories', { days, limit: 12 })),
     ]);
     return Response.json({ dbName: store.dbName, ...snapshot, categories });
   } catch (err) {

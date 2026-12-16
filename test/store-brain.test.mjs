@@ -150,3 +150,15 @@ test('data_health is a read-only MCP tool', async () => {
   const { body } = await handleMcpRequest(call('tools/list'), {});
   assert.ok(body.result.tools.some((t) => t.name === 'data_health' && t.annotations.readOnlyHint));
 });
+
+import { DESKS } from '../lib/store-brain/desks.js';
+import { TOOL_LIST } from '../lib/store-brain/registry.js';
+
+test('every desk uses only real tools, and the home desk is the one orchestrator', () => {
+  const names = new Set(TOOL_LIST.map((t) => t.name));
+  for (const d of DESKS) {
+    for (const t of [...d.tools, ...d.screen]) assert.ok(names.has(t), `${d.id}: ${t}`);
+    assert.ok(d.asks.length >= 2 && d.name && d.agent, d.id);
+  }
+  assert.deepEqual(DESKS.filter((d) => d.orchestrator).map((d) => d.id), ['home']);
+});
