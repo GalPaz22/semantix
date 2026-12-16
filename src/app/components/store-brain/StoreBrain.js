@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Brain, LayoutDashboard, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
-  CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2,
+  CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import "./brain.css";
@@ -20,12 +20,13 @@ const ltr = (s) => `⁦${s}⁩`;
 const range = (r, fallback) => (r && r.low !== r.high ? ltr(`${num(r.low)}–${num(r.high)}`) : num(fallback));
 const dm = (day) => day.slice(5).split("-").reverse().join(".");
 
-const ICON = { home: LayoutDashboard, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, merch: Package, data: ShieldCheck };
+const ICON = { home: LayoutDashboard, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, messaging: Mail, merch: Package, data: ShieldCheck };
 const TONE = { good: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "לבדיקה", Icon: AlertTriangle }, bad: { label: "דורש טיפול", Icon: XCircle }, neutral: { label: "אין נתונים", Icon: MinusCircle } };
 const STATUS = { ok: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "חלקי", Icon: AlertTriangle }, bad: { label: "בעייתי", Icon: XCircle }, missing: { label: "לא נאסף", Icon: MinusCircle } };
 const TOOL_LABEL = {
   profiles: "קהלים", store_snapshot: "תמונת מצב", data_health: "אמינות", traffic: "תנועה", search: "חיפוש", concierge: "צ'אטבוט", concierge_conversations: "שיחות",
   cart: "עגלות", orders: "הזמנות", categories: "קטגוריות", catalog: "קטלוג", product_lookup: "מוצר", shopper_journey: "מסע קונה", journey: "משפך", campaigns: "מקורות",
+  meta_ads: "מטא", messaging: "דיוור", actions: "פעולות", propose_action: "הצעת פעולה",
 };
 const REASON = { non_literal: "שאלה חופשית", no_results: "חיפוש בלי תוצאות", search: "מתוך החיפוש", out_of_stock: "מוצר שאזל", advice: "בקשת ייעוץ", unclear: "חיפוש לא ברור" };
 
@@ -105,7 +106,7 @@ function AgentCard({ c, open, ask }) {
   );
 }
 
-function Home({ home, days, open, ask }) {
+function Home({ home, days, open, ask, dbName, reload }) {
   if (!home) {
     return (<>
       <div className="sb-card sb-skel" style={{ height: 92 }} />
@@ -120,6 +121,10 @@ function Home({ home, days, open, ask }) {
       <div className="sb-kpi"><div className="sb-kpi-l">הזמנה ממוצעת</div><div className="sb-kpi-v sb-num">{money(k.avg_order_value)}</div></div>
       <div className="sb-kpi"><div className="sb-kpi-l">מבקרים ביום</div><div className="sb-kpi-v sb-num">{range(k.avg_daily_visitors_range, k.avg_daily_visitors)}</div><div className="sb-kpi-s">טווח, אחרי איחוד מזהים</div></div>
     </div>
+    {home.pending_actions?.length > 0 && (<>
+      <h2 className="sb-h2">מחכה לאישור שלך<small>הסוכנים הציעו, שום דבר לא בוצע עדיין</small></h2>
+      <section className="sb-card sb-card-pad"><ActionsList actions={home.pending_actions} dbName={dbName} onChange={reload} /></section>
+    </>)}
     <h2 className="sb-h2">הסוכנים<small>תובנה אחת מכל סוכן, מחושבת מהנתונים של {days} הימים האחרונים</small></h2>
     <div className="sb-agents">{home.cards.map((c) => <AgentCard key={c.id} c={c} open={open} ask={ask} />)}</div>
   </>);
@@ -207,7 +212,80 @@ function ConciergePage({ d }) {
   </>);
 }
 
-function CampaignsPage({ d }) {
+// ── Actions the agents proposed ───────────────────────────────────────────────
+const ACTION_STATUS = { pending: "מחכה לאישור", running: "רץ", done: "בוצע", partial: "בוצע חלקית", failed: "נכשל", rejected: "נדחה", expired: "פג תוקף" };
+function resultLine(a) {
+  const r = a.result || {};
+  if (a.kind === "meta_budget") return `תקציב ${r.from} ← ${r.to} ${r.currency || ""}`;
+  if (a.kind === "meta_pause" || a.kind === "meta_resume") return `${r.from} ← ${r.to}`;
+  if (a.kind === "meta_audience") return `הועלו ${num(r.uploaded)} אנשי קשר (מוצפנים) · התאמה ב-Meta תוך 24 שעות`;
+  if (a.kind === "flashy_flow") return `נשלח ל-${num(r.sent)} מתוך ${num(r.recipients)}${r.failed ? ` · ${num(r.failed)} נכשלו` : ""}`;
+  if (a.kind === "flashy_test") return `נשלח ל-${r.to}`;
+  return "";
+}
+function ActionsList({ actions, dbName, onChange, empty = "אין פעולות שמחכות לאישור" }) {
+  const [busy, setBusy] = useState(null); const [err, setErr] = useState(null);
+  if (!actions?.length) return <div className="sb-empty">{empty}</div>;
+  const decide = async (a, decision) => {
+    if (decision === "approve" && !window.confirm(`לאשר ולבצע עכשיו?\n\n${a.summary}`)) return;
+    setBusy(a.id); setErr(null);
+    try {
+      const r = await fetch("/api/store-brain/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, id: a.id, decision }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); onChange?.(j.action);
+    } catch (e) { setErr(e.message); } finally { setBusy(null); }
+  };
+  return (<>
+    {err && <div className="sb-err">{err}</div>}
+    <ul className="sb-actions">
+      {actions.map((a) => (
+        <li key={a.id} className={`sb-action ${a.status}`}>
+          <div className="sb-action-h"><b>{a.summary}</b><span className={`sb-pill ${a.status === "done" ? "good" : a.status === "failed" ? "bad" : a.status === "pending" || a.status === "partial" ? "warn" : "neutral"}`}>{ACTION_STATUS[a.status] || a.status}</span></div>
+          <p className="sb-action-why">{a.reason}</p>
+          {a.expected && <p className="sb-action-why"><span className="sb-muted">צפוי:</span> {a.expected}</p>}
+          {a.reach && <p className="sb-action-why sb-muted">{num(a.reach.buyers)} קונים בפרסונה · {num(a.reach.with_email)} עם מייל · {num(a.reach.with_phone)} עם טלפון</p>}
+          {a.status === "done" || a.status === "partial" ? <p className="sb-action-why">{resultLine(a)}</p> : null}
+          {a.error && <div className="sb-err">{a.error}</div>}
+          <div className="sb-action-f">
+            <span className="sb-muted">{new Date(a.created_at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })} · {DESKS.find((x) => x.id === a.proposed_by)?.agent || a.proposed_by}</span>
+            {(a.status === "pending" || a.status === "partial") && <span className="sb-row-flex">
+              <button type="button" className="sb-btn" disabled={busy === a.id} onClick={() => decide(a, "reject")}>דחייה</button>
+              <button type="button" className="sb-btn sb-btn-primary" disabled={busy === a.id} onClick={() => decide(a, "approve")}>{busy === a.id ? <Loader2 size={14} className="sb-spin" /> : <Check size={14} />}{a.status === "partial" ? "המשך שליחה" : "אישור וביצוע"}</button>
+            </span>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </>);
+}
+const NotConnected = ({ what, openConnections }) => (
+  <div className="sb-banner"><Plug size={16} style={{ flexShrink: 0, marginTop: 2 }} /><span>{what} עוד לא מחובר לחנות הזו. <button type="button" className="sb-link" onClick={openConnections}>לחיבור</button></span></div>
+);
+
+function MetaPanel({ m, openConnections }) {
+  if (!m) return null;
+  if (m.error) return <div className="sb-banner err"><XCircle size={16} />Meta: {m.error}</div>;
+  if (!m.connected) return <NotConnected what="Meta Ads" openConnections={openConnections} />;
+  const t = m.totals || {};
+  return (<>
+    <h2 className="sb-h2">Meta Ads<small>{m.account?.name} · {m.period?.since} עד {m.period?.until} · לפי ייחוס של Meta</small></h2>
+    <Figs items={[
+      { k: "הוצאה", v: money(t.spend) },
+      { k: "רכישות לפי Meta", v: num(t.purchases), s: money(t.purchase_value) },
+      { k: "ROAS", v: t.roas == null ? "–" : String(t.roas), alert: t.roas != null && t.roas < 1.5 },
+      { k: "עלות לרכישה", v: t.cost_per_purchase == null ? "–" : money(t.cost_per_purchase) },
+    ]} />
+    <Panel title="קמפיינים" aside="לפי הוצאה" note={`רכישות והכנסה כפי ש-Meta מייחסת לעצמה (פיקסל, 7 ימים מקליק / יום מצפייה), לא ספירה של החנות. תקציבים ב-${m.account?.currency || "מטבע החשבון"}. אדום = הוציא ₪300 ומעלה בלי רכישה.`}>
+      <div className="sb-table-wrap">
+        <table className="sb-table">
+          <thead><tr><th>קמפיין</th><th>סטטוס</th><th>תקציב יומי</th><th>הוצאה</th><th>CTR</th><th>רכישות</th><th>ROAS</th></tr></thead>
+          <tbody>{(m.rows || []).slice(0, 20).map((r) => <tr key={r.id}><td className="name" title={r.name}>{r.name}</td><td>{r.status === "ACTIVE" ? "פעיל" : r.status === "PAUSED" || r.status === "CAMPAIGN_PAUSED" ? "מושהה" : r.status}</td><td>{r.daily_budget == null ? "–" : money(r.daily_budget)}</td><td>{money(r.spend)}</td><td>{pct(r.ctr_pct)}</td><td>{num(r.purchases)}</td><td className={r.spend >= 300 && !r.purchases ? "sb-st-bad" : ""}>{r.roas == null ? "–" : r.roas}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </Panel>
+  </>);
+}
+
+function CampaignsPage({ d, openConnections }) {
   const c = d.campaigns; if (!c) return null; const g = c.google_ads_signal || {};
   const path = (u) => { try { return decodeURIComponent(new URL(u).pathname); } catch { return u; } };
   return (<>
@@ -222,6 +300,30 @@ function CampaignsPage({ d }) {
       <Panel title="ערוצים"><Rows rows={c.by_channel} empty="לא נאסף" label={(r) => r.key} value={(r) => <><b>{money(r.revenue)}</b> · {num(r.orders)}</>} bar={(r) => r.revenue} /></Panel>
       <Panel title="דפי נחיתה"><Rows rows={c.by_landing_page} empty="לא נאסף" label={(r) => path(r.key)} value={(r) => <><b>{money(r.revenue)}</b> · {num(r.orders)}</>} bar={(r) => r.revenue} /></Panel>
     </div>
+    <MetaPanel m={d.meta_ads} openConnections={openConnections} />
+  </>);
+}
+
+function MessagingPage({ d, dbName, reload, openConnections }) {
+  const m = d.messaging; if (!m) return null;
+  const e = m.email || {}; const sm = m.sms || {}; const flows = m.automations?.flows || [];
+  const ids = m.identified_shoppers || {};
+  return (<>
+    {m.error && <div className="sb-banner err"><XCircle size={16} />Flashy: {m.error}</div>}
+    {!m.connected && !m.error && <NotConnected what="Flashy (אימייל ו-SMS)" openConnections={openConnections} />}
+    <Figs items={[
+      m.connected && { k: "הכנסה מדיוור", v: money((e.revenue || 0) + (sm.revenue || 0)), s: "לפי Flashy" },
+      m.connected && { k: "פתיחה במייל", v: pct(e.open_rate_pct), s: `${num(e.campaigns)} קמפיינים` },
+      m.connected && { k: "קליקים ב-SMS", v: pct(sm.click_rate_pct), s: `${num(sm.campaigns)} קמפיינים` },
+      { k: "קונים מזוהים", v: num(ids.with_email), s: `${num(ids.with_phone)} עם טלפון` },
+    ]} />
+    {m.connected && <div className="sb-grid-2">
+      <Panel title="אוטומציות" aside={`${m.automations?.period_days || 31} ימים אחרונים`}><Rows rows={flows} empty="אין נתוני אוטומציות" label={(r) => r.name} value={(r) => <><b>{money(r.revenue)}</b> · {num(r.sent)} נשלחו</>} bar={(r) => r.revenue} /></Panel>
+      <Panel title="קמפיינים במייל" aside="לפי הכנסה" note="הכנסה ורכישות כפי ש-Flashy מייחס להודעות שלו, לא הוכחה שההודעה גרמה לקנייה."><Rows rows={e.top} empty="אין קמפיינים בתקופה" label={(r) => r.name || r.subject} value={(r) => <><b>{money(r.revenue)}</b> · {num(r.clicks)} קליקים</>} bar={(r) => r.revenue} /></Panel>
+    </div>}
+    <Panel title="פעולות שהסוכנים הציעו" note="שום דבר לא נשלח ולא משתנה בלי אישור כאן. השליחה עצמה יוצאת מ-Flashy, לפי ההסכמות וההסרות שלו.">
+      <ActionsList actions={d.actions} dbName={dbName} onChange={reload} empty="עוד אין הצעות" />
+    </Panel>
   </>);
 }
 
@@ -337,7 +439,7 @@ function ProfilesPage({ d, query, reload }) {
   </>);
 }
 
-const PAGES = { profiles: ProfilesPage, journey: JourneyPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, merch: MerchPage, data: DataPage };
+const PAGES = { profiles: ProfilesPage, journey: JourneyPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, messaging: MessagingPage, merch: MerchPage, data: DataPage };
 
 // ── Chat panel ────────────────────────────────────────────────────────────────
 function inline(text, key) {
@@ -475,7 +577,7 @@ function McpPanel({ dbName, onClose }) {
     <aside className="sb-panel" role="dialog" aria-modal="true" aria-label="ייצוא MCP">
       <div className="sb-panel-h"><span className="sb-agent-ico"><KeyRound size={18} /></span><div><b>ייצוא MCP</b><span>כל הסוכנים בתוך Claude או כל לקוח MCP</span></div><button type="button" className="sb-close" onClick={onClose} aria-label="סגירה"><X size={18} /></button></div>
       <div className="sb-panel-body">
-        <p className="sb-muted" style={{ marginTop: 0 }}>14 כלים וסקילים מוכנים, קריאה בלבד ובלי פרטים אישיים של קונים. שומרים על הטוקן כמו על סיסמה.</p>
+        <p className="sb-muted" style={{ marginTop: 0 }}>19 כלים וסקילים מוכנים, בלי פרטים אישיים של קונים. הכלי היחיד שכותב הוא הצעת פעולה, שמחכה לאישור כאן. שומרים על הטוקן כמו על סיסמה.</p>
         <div className="sb-row-flex"><input className="sb-input" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="שם הטוקן" placeholder="שם לטוקן" /><button type="button" className="sb-btn sb-btn-primary" onClick={create} disabled={busy}>יצירת טוקן</button></div>
         {error && <div className="sb-err">{error}</div>}
         {fresh && <div className="sb-fresh"><div style={{ fontWeight: 500, marginBottom: 8 }}>הטוקן מוצג פעם אחת בלבד. העתיקו אותו עכשיו.</div>
@@ -483,6 +585,51 @@ function McpPanel({ dbName, onClose }) {
         <h3 className="sb-card-title" style={{ marginTop: 22 }}>טוקנים פעילים</h3>
         <Rows rows={tokens} empty="אין טוקנים פעילים" label={(t) => <>{t.label} <span className="sb-muted sb-num">{ltr(`…${t.hint}`)}</span></>}
           value={(t) => <span className="sb-row-flex">{t.last_used_at ? `${new Date(t.last_used_at).toLocaleDateString("he-IL")} · ${t.calls} קריאות` : "לא בשימוש"}<button type="button" onClick={() => revoke(t.id)} aria-label="ביטול טוקן" style={{ color: "var(--bad)" }}><Trash2 size={14} /></button></span>} />
+      </div>
+    </aside>
+  </>);
+}
+
+// ── Connections (Meta Ads, Flashy) ────────────────────────────────────────────
+const FIELD_LABEL = { ad_account_id: "מזהה חשבון מודעות (act_…)", pixel_id: "מזהה פיקסל (לא חובה)", sms_from: "שם שולח SMS מאושר", email_from: "כתובת שולח למייל", email_from_name: "שם שולח למייל", test_phone: "טלפון לבדיקות", test_email: "מייל לבדיקות" };
+function ConnectionForm({ c, spec, dbName, onSaved }) {
+  const [secret, setSecret] = useState(""); const [config, setConfig] = useState(c.config || {});
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await fetch("/api/store-brain/connections", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, kind: c.kind, secret, config }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setSecret(""); onSaved(j.connections); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm(`לנתק את ${c.title}? הסוכנים יפסיקו לראות את הנתונים, והצעות שמחכות לא יוכלו לרוץ.`)) return;
+    const r = await fetch("/api/store-brain/connections", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, kind: c.kind }) }); const j = await r.json(); if (r.ok) onSaved(j.connections);
+  };
+  return (
+    <section className="sb-card sb-card-pad" style={{ marginBottom: 14 }}>
+      <h3 className="sb-card-title">{c.title}<small>{c.connected ? (c.check_error ? "החיבור נכשל" : c.account?.name ? `מחובר · ${c.account.name}${c.account.currency ? ` · ${c.account.currency}` : ""}` : "מחובר") : "לא מחובר"}</small></h3>
+      {c.check_error && <div className="sb-err">{c.check_error}</div>}
+      <label className="sb-field"><span>{spec.secretLabel}{c.connected ? ` (שמור, מסתיים ב-${c.secret_hint}; השאירו ריק כדי לא לשנות)` : ""}</span><input dir="ltr" type="password" autoComplete="off" className="sb-input" value={secret} onChange={(e) => setSecret(e.target.value)} /></label>
+      {spec.fields.map((f) => <label key={f} className="sb-field"><span>{FIELD_LABEL[f] || f}</span><input dir="ltr" className="sb-input" value={config[f] || ""} onChange={(e) => setConfig((x) => ({ ...x, [f]: e.target.value }))} /></label>)}
+      {err && <div className="sb-err">{err}</div>}
+      <div className="sb-row-flex" style={{ marginTop: 10 }}>
+        <button type="button" className="sb-btn sb-btn-primary" onClick={save} disabled={busy}>{busy ? <Loader2 size={14} className="sb-spin" /> : <Check size={14} />}{c.connected ? "שמירה ובדיקה" : "חיבור"}</button>
+        {c.connected && <button type="button" className="sb-btn" onClick={remove} style={{ color: "var(--bad)" }}><Trash2 size={14} />ניתוק</button>}
+      </div>
+    </section>
+  );
+}
+function ConnectionsPanel({ dbName, onClose, onChanged }) {
+  const [data, setData] = useState(null); const [error, setError] = useState(null);
+  const q = dbName ? `?dbName=${encodeURIComponent(dbName)}` : "";
+  useEffect(() => { fetch(`/api/store-brain/connections${q}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error); setData(j); }).catch((e) => setError(e.message)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName]);
+  return (<>
+    <div className="sb-scrim" onClick={onClose} />
+    <aside className="sb-panel" role="dialog" aria-modal="true" aria-label="חיבורים">
+      <div className="sb-panel-h"><span className="sb-agent-ico"><Plug size={18} /></span><div><b>חיבורים</b><span>חשבונות שהסוכנים קוראים מהם ומציעים בהם פעולות</span></div><button type="button" className="sb-close" onClick={onClose} aria-label="סגירה"><X size={18} /></button></div>
+      <div className="sb-panel-body">
+        <p className="sb-muted" style={{ marginTop: 0 }}>המפתחות נשמרים מוצפנים בשרת ולא מוצגים שוב. סוכן לא משנה שום דבר בחשבון בעצמו: כל שינוי מגיע כהצעה ומחכה לאישור שלכם.</p>
+        {error && <div className="sb-err">{error}</div>}
+        {data?.connections.map((c) => <ConnectionForm key={c.kind} c={c} spec={data.kinds[c.kind]} dbName={dbName} onSaved={(list) => { setData((d) => ({ ...d, connections: list })); onChanged?.(); }} />)}
       </div>
     </aside>
   </>);
@@ -505,6 +652,7 @@ export default function StoreBrain({ session, embedded = false }) {
   const [working, setWorking] = useState(() => new Set());
   const [chat, setChat] = useState(null);
   const [mcp, setMcp] = useState(false);
+  const [conns, setConns] = useState(false);
   const desk = DESKS.find((d) => d.id === deskId) || DESKS[0];
   const ready = !isAdmin || dbName;
   const params = (extra) => { const p = new URLSearchParams({ days: String(days), ...extra }); if (isAdmin && dbName) p.set("dbName", dbName); return p; };
@@ -553,6 +701,7 @@ export default function StoreBrain({ session, embedded = false }) {
         <div className="sb-side-foot">
           {isAdmin && <form className="sb-row-flex" onSubmit={(e) => { e.preventDefault(); setDbName(draft.trim()); }}><input dir="ltr" className="sb-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="dbName" aria-label="חנות" /><button className="sb-btn">טעינה</button></form>}
           <div className="sb-row-flex">
+            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setConns(true)} disabled={!ready}><Plug size={14} />חיבורים</button>
             <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setMcp(true)}><KeyRound size={14} />ייצוא MCP</button>
             {embedded && <a className="sb-btn" href="/dashboard/brain" aria-label="מסך מלא"><Maximize2 size={14} /></a>}
           </div>
@@ -572,14 +721,15 @@ export default function StoreBrain({ session, embedded = false }) {
           {error && <div className="sb-banner err"><XCircle size={16} />{error}</div>}
           {isAdmin && !dbName && <div className="sb-banner">בחרו חנות (dbName) בתחתית התפריט.</div>}
           {ready && (desk.orchestrator
-            ? <Home home={home} days={days} open={setDeskId} ask={setChat} />
-            : page?.data ? <Page d={page.data} query={params} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} /> : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
+            ? <Home home={home} days={days} open={setDeskId} ask={setChat} dbName={isAdmin ? dbName : undefined} reload={loadHome} />
+            : page?.data ? <Page d={page.data} query={params} dbName={isAdmin ? dbName : undefined} openConnections={() => setConns(true)} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} /> : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
             : <><div className="sb-card sb-skel" style={{ height: 88 }} /><div className="sb-grid-2"><div className="sb-card sb-skel" style={{ height: 300 }} /><div className="sb-card sb-skel" style={{ height: 300 }} /></div></>)}
         </main>
       </div>
 
       {chatDesk && <ChatPanel key={chat} desk={chatDesk} dbName={isAdmin ? dbName : undefined} convo={convo} setConvo={setConvo(chat)} setWorking={setWorking} onClose={() => setChat(null)} />}
       {mcp && <McpPanel dbName={isAdmin ? dbName : undefined} onClose={() => setMcp(false)} />}
+      {conns && <ConnectionsPanel dbName={isAdmin ? dbName : undefined} onClose={() => setConns(false)} onChanged={refresh} />}
     </div>
   );
 }

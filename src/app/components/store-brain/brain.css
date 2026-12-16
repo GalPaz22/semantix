@@ -221,3 +221,14 @@
   .sb-step { grid-template-columns: 90px 1fr 90px; }
 }
 @media (prefers-reduced-motion: reduce) { .sb-root *, .sb-root *::before { animation: none !important; transition: none !important; } }
+
+/* Proposed actions and connections */
+.sb-actions { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sb-action { border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; background: #fff; }
+.sb-action.pending, .sb-action.partial { border-color: var(--warn); }
+.sb-action-h { display: flex; align-items: flex-start; gap: 10px; }
+.sb-action-h b { font-weight: 600; font-size: 14px; }
+.sb-action-why { margin: 6px 0 0; font-size: 13px; line-height: 1.55; }
+.sb-action-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12px; flex-wrap: wrap; }
+.sb-field { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.sb-field .sb-input { width: 100%; }

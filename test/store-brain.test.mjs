@@ -59,13 +59,13 @@ test('notifications get 202 with no body; batches answer only the requests', asy
   assert.equal(batch.body[0].id, 7);
 });
 
-test('tools/list shows every layer as a read-only tool with a schema', async () => {
+test('tools/list shows every layer as a read-only tool with a schema (only propose_action writes)', async () => {
   const { body } = await handleMcpRequest(call('tools/list'), {});
   const names = body.result.tools.map((t) => t.name);
   for (const layer of ['store_snapshot', 'traffic', 'search', 'concierge', 'cart', 'orders', 'categories', 'catalog', 'shopper_journey']) assert.ok(names.includes(layer), layer);
   for (const t of body.result.tools) {
     assert.equal(t.inputSchema.type, 'object');
-    assert.equal(t.annotations.readOnlyHint, true);
+    assert.equal(t.annotations.readOnlyHint, t.name !== 'propose_action');
   }
 });
 
