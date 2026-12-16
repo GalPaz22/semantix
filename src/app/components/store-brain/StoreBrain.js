@@ -1,15 +1,24 @@
 "use client";
 
-// The store brain: a calm admin dashboard. Home shows one card per agent with its
-// figures and one insight; each agent has its own page; the chat with an agent
-// opens in a side panel only when asked. On the home page the agent is the
-// editor-in-chief, who sends questions to the other agents and writes one answer.
-import { useEffect, useRef, useState } from "react";
+// The store brain: one interface for the store's agents, marketing, customers and
+// store tools. Home is a command map: the orchestrator in the middle, every agent
+// wired to it, each showing what it is plugged into and the state of its area.
+// The chat with an agent opens in a side panel; when the orchestrator delegates,
+// the wire to that agent lights up.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Brain, LayoutDashboard, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
+  Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
+  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
+import { OptimizerProvider } from "../client-demo/OptimizerContext";
+import ProfilesPanel from "../client-demo/ProfilesPanel";
+import WeeklySuggestionsPanel from "../client-demo/WeeklySuggestionsPanel";
+import ActiveCampaignsPanel from "../client-demo/ActiveCampaignsPanel";
+import ResultsPanel from "../client-demo/ResultsPanel";
+import ClientProductsPanel from "../client-demo/ClientProductsPanel";
+import ClientChatbotPanel from "../client-demo/ClientChatbotPanel";
 import "./brain.css";
 
 const nf = new Intl.NumberFormat("he-IL");
@@ -20,7 +29,7 @@ const ltr = (s) => `⁦${s}⁩`;
 const range = (r, fallback) => (r && r.low !== r.high ? ltr(`${num(r.low)}–${num(r.high)}`) : num(fallback));
 const dm = (day) => day.slice(5).split("-").reverse().join(".");
 
-const ICON = { home: LayoutDashboard, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, messaging: Mail, merch: Package, data: ShieldCheck };
+const ICON = { home: Workflow, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, messaging: Mail, merch: Package, data: ShieldCheck };
 const TONE = { good: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "לבדיקה", Icon: AlertTriangle }, bad: { label: "דורש טיפול", Icon: XCircle }, neutral: { label: "אין נתונים", Icon: MinusCircle } };
 const STATUS = { ok: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "חלקי", Icon: AlertTriangle }, bad: { label: "בעייתי", Icon: XCircle }, missing: { label: "לא נאסף", Icon: MinusCircle } };
 const TOOL_LABEL = {
@@ -82,51 +91,240 @@ const Panel = ({ title, aside, children, note }) => (
   <section className="sb-card sb-card-pad"><h3 className="sb-card-title">{title}{aside && <small>{aside}</small>}</h3>{children}{note && <p className="sb-note">{note}</p>}</section>
 );
 
-// ── Home ──────────────────────────────────────────────────────────────────────
-function AgentCard({ c, open, ask }) {
+// ── Command map: the orchestrator in the middle, every agent wired to it ──────
+// What each agent reads from. The status of every source comes from the data-health
+// checks and the outside connections (Meta, Flashy) the home route returns.
+const SOURCES = {
+  journey: [["אירועי אתר", "freshness"], ["הזמנות", "orders_coverage"], ["צפיות בדפים", "pageviews"], ["איחוד מזהים", "identity"]],
+  profiles: [["הזמנות", "orders_coverage"], ["מקור הזמנה", "attribution"], ["איחוד מזהים", "identity"]],
+  cart: [["אירועי עגלה", "freshness"], ["הזמנות", "orders_coverage"], ["סינון בוטים", "ghost_carts"]],
+  search: [["חיפוש Semantix", "freshness"], ["קטלוג", "catalog"], ["מוצרים מזוהים", "products"]],
+  concierge: [["צ'אטבוט", "chat"], ["הזמנות", "orders_coverage"]],
+  campaigns: [["Meta Ads", "meta"], ["מקור הזמנה", "attribution"], ["הזמנות", "orders_coverage"]],
+  messaging: [["Flashy", "flashy"], ["פרסונות", "personas"], ["עגלות", "freshness"]],
+  merch: [["קטלוג", "catalog"], ["מוצרים מזוהים", "products"], ["הזמנות", "orders_coverage"]],
+  data: [["עדכניות", "freshness"], ["כפילויות", "duplicates"], ["כיסוי הזמנות", "orders_coverage"], ["מזהים", "identity"]],
+};
+const SRC_STATUS = { ok: "מחובר ותקין", warn: "מחובר, חלקי", bad: "תקלה", missing: "לא מחובר / לא נאסף", unknown: "לא ענה בזמן" };
+function sourceStatus(home, key, card) {
+  const s = home.sources || {};
+  if (key === "meta") return s.meta || "unknown";
+  if (key === "flashy") return s.flashy || "unknown";
+  if (key === "catalog") return "ok";
+  if (key === "chat") return card?.tone === "neutral" ? "missing" : "ok";
+  if (key === "personas") return home.cards?.find((c) => c.id === "profiles")?.tone === "neutral" ? "missing" : "ok";
+  return s.checks?.[key] || "missing";
+}
+
+// Around the orchestrator: start side, end side, and the data agent underneath as the foundation.
+const RING = { start: ["journey", "profiles", "cart", "search"], end: ["campaigns", "messaging", "concierge", "merch"], base: "data" };
+const TONE_RANK = { bad: 0, warn: 1, good: 2, neutral: 3 };
+
+function Spark({ rows }) {
+  if (!rows?.length || rows.length < 2) return null;
+  const vals = rows.map((r) => r.revenue || 0); const max = Math.max(...vals, 1);
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 100},${28 - (v / max) * 26}`).join(" ");
+  return (
+    <svg className="cm-spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="הכנסה יומית">
+      <polyline points={`0,30 ${pts} 100,30`} className="area" />
+      <polyline points={pts} className="line" />
+    </svg>
+  );
+}
+
+function HealthRing({ score }) {
+  const r = 22; const c = 2 * Math.PI * r; const v = Math.max(0, Math.min(100, score || 0));
+  const tone = v >= 85 ? "good" : v >= 60 ? "warn" : "bad";
+  return (
+    <svg className={`cm-ring ${tone}`} width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+      <circle cx="28" cy="28" r={r} className="track" />
+      <circle cx="28" cy="28" r={r} className="val" strokeDasharray={`${(c * v) / 100} ${c}`} transform="rotate(-90 28 28)" />
+      <text x="28" y="32" textAnchor="middle">{score ?? "–"}</text>
+    </svg>
+  );
+}
+
+function AgentNode({ c, home, open, ask, active, nodeRef }) {
   const desk = DESKS.find((d) => d.id === c.id);
   const Icon = ICON[c.id];
   const tone = TONE[c.tone] || TONE.neutral;
   return (
-    <article className="sb-card sb-agent">
-      <div className="sb-agent-h">
-        <span className="sb-agent-ico"><Icon size={18} /></span>
-        <div><b>{desk.name}</b><span>{desk.agent}</span></div>
+    <article ref={nodeRef} className={`cm-node t-${c.tone}${active ? " active" : ""}`}>
+      <header className="cm-node-h">
+        <span className="cm-node-ico"><Icon size={17} /></span>
+        <div className="cm-node-t"><b>{desk.name}</b><span>{desk.agent}</span></div>
         <span className={`sb-pill ${c.tone}`}><tone.Icon size={12} aria-hidden="true" />{tone.label}</span>
+      </header>
+      <div className="cm-src">
+        <span className="cm-src-l">מחובר ל</span>
+        {(SOURCES[c.id] || []).map(([label, key]) => {
+          const st = sourceStatus(home, key, c);
+          return <span key={label} className={`cm-chip s-${st}`} title={`${label}: ${SRC_STATUS[st] || st}`}><i aria-hidden="true" />{label}</span>;
+        })}
       </div>
-      <p className="sb-insight">{c.insight}</p>
-      {c.metrics.length > 0 && (
-        <div className="sb-metrics">{c.metrics.map((m) => <div key={m.label}><div className="sb-metric-l">{m.label}</div><div className="sb-metric-v sb-num">{m.value}</div></div>)}</div>
-      )}
-      <div className="sb-agent-f">
-        <button type="button" className="sb-link" onClick={() => open(c.id)}>לכל הנתונים<ChevronLeft size={14} /></button>
-        <button type="button" className="sb-btn" onClick={() => ask(c.id)}><Sparkles size={14} />שאל את הסוכן</button>
-      </div>
+      <p className="cm-node-ins">{c.insight}</p>
+      {c.metrics.length > 0 && <div className="cm-node-m">{c.metrics.map((m) => <div key={m.label}><span>{m.label}</span><b className="sb-num">{m.value}</b></div>)}</div>}
+      <footer className="cm-node-f">
+        {active ? <span className="cm-busy"><span className="sb-working" />עונה למתאם</span> : <button type="button" className="sb-link" onClick={() => open(c.id)}>דו״ח מלא<ChevronLeft size={14} /></button>}
+        <button type="button" className="cm-ask-btn" onClick={() => ask(c.id)}><Sparkles size={13} />שאל</button>
+      </footer>
     </article>
   );
 }
 
-function Home({ home, days, open, ask, dbName, reload }) {
+function CommandMap({ home, days, open, ask, askCore, working, coreBusy, goApprovals }) {
+  const wrap = useRef(null); const core = useRef(null); const nodes = useRef({});
+  const [wires, setWires] = useState({ w: 0, h: 0, list: [] });
+  const [q, setQ] = useState("");
+
+  useLayoutEffect(() => {
+    if (!home) return undefined;
+    const measure = () => {
+      const w = wrap.current; const c = core.current; if (!w || !c) return;
+      const W = w.getBoundingClientRect(); const C = c.getBoundingClientRect();
+      // Single column (narrow screens): no wires, the nodes carry a coloured edge instead.
+      if (C.width > W.width * 0.7) { setWires({ w: W.width, h: W.height, list: [] }); return; }
+      const list = [];
+      const side = (ids) => ids.forEach((id, i) => {
+        const el = nodes.current[id]; if (!el) return;
+        const R = el.getBoundingClientRect();
+        const right = R.left >= C.right - 2;
+        const x1 = (right ? R.left : R.right) - W.left; const y1 = R.top + Math.min(R.height / 2, 70) - W.top;
+        const x2 = (right ? C.right : C.left) - W.left; const y2 = C.top + C.height * (0.16 + (0.5 * i) / Math.max(1, ids.length - 1)) - W.top;
+        const mx = (x1 + x2) / 2;
+        list.push({ id, x1, y1, x2, y2, d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}` });
+      });
+      side(RING.start); side(RING.end);
+      const b = nodes.current[RING.base];
+      if (b) {
+        const R = b.getBoundingClientRect();
+        const x1 = R.left + R.width / 2 - W.left; const y1 = R.top - W.top; const x2 = C.left + C.width / 2 - W.left; const y2 = C.bottom - W.top;
+        list.push({ id: RING.base, x1, y1, x2, y2, d: `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}` });
+      }
+      setWires({ w: W.width, h: W.height, list });
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(wrap.current);
+    return () => ro.disconnect();
+  }, [home]);
+
   if (!home) {
-    return (<>
-      <div className="sb-card sb-skel" style={{ height: 92 }} />
-      <div className="sb-agents" style={{ marginTop: 40 }}>{Array.from({ length: 6 }, (_, i) => <div key={i} className="sb-card sb-skel" style={{ height: 230 }} />)}</div>
-    </>);
+    return (
+      <div className="cm-map loading">
+        <div className="cm-col">{RING.start.map((id) => <div key={id} className="cm-node sb-skel" style={{ height: 210 }} />)}</div>
+        <div className="cm-core-col"><div className="cm-core"><div className="cm-orb big"><span /><span /><Brain size={26} /></div><p className="cm-loading-t">המתאם אוסף דיווחים מהסוכנים…</p></div></div>
+        <div className="cm-col">{RING.end.map((id) => <div key={id} className="cm-node sb-skel" style={{ height: 210 }} />)}</div>
+      </div>
+    );
   }
+
   const k = home.kpis || {};
-  return (<>
-    <div className="sb-card sb-kpis">
-      <div className="sb-kpi"><div className="sb-kpi-l">הכנסה</div><div className="sb-kpi-v sb-num">{money(k.revenue?.value)}<Change value={k.revenue?.change_pct} /></div><div className="sb-kpi-s">מול {days} הימים הקודמים</div></div>
-      <div className="sb-kpi"><div className="sb-kpi-l">הזמנות</div><div className="sb-kpi-v sb-num">{num(k.paid_orders?.value)}<Change value={k.paid_orders?.change_pct} /></div><div className="sb-kpi-s">ששולמו</div></div>
-      <div className="sb-kpi"><div className="sb-kpi-l">הזמנה ממוצעת</div><div className="sb-kpi-v sb-num">{money(k.avg_order_value)}</div></div>
-      <div className="sb-kpi"><div className="sb-kpi-l">מבקרים ביום</div><div className="sb-kpi-v sb-num">{range(k.avg_daily_visitors_range, k.avg_daily_visitors)}</div><div className="sb-kpi-s">טווח, אחרי איחוד מזהים</div></div>
+  const byId = Object.fromEntries(home.cards.map((c) => [c.id, c]));
+  const attention = [...home.cards].filter((c) => c.tone === "bad" || c.tone === "warn").sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]).slice(0, 3);
+  const pending = home.pending_actions?.length || 0;
+  const node = (id) => byId[id] && <AgentNode key={id} c={byId[id]} home={home} open={open} ask={ask} active={working.has(id)} nodeRef={(el) => { nodes.current[id] = el; }} />;
+  const submit = (e) => { e.preventDefault(); if (q.trim()) { askCore(q.trim()); setQ(""); } };
+
+  return (
+    <div className="cm-map" ref={wrap}>
+      <svg className="cm-wires" width={wires.w} height={wires.h} aria-hidden="true">
+        <defs>
+          <linearGradient id="cm-grad" x1="0" x2="1"><stop offset="0" stopColor="var(--wire-a)" /><stop offset="1" stopColor="var(--wire-b)" /></linearGradient>
+        </defs>
+        {wires.list.map((w) => {
+          const on = working.has(w.id); const tone = byId[w.id]?.tone || "neutral";
+          return (
+            <g key={w.id} className={`cm-wire t-${tone}${on ? " on" : ""}${coreBusy && !on ? " dim" : ""}`}>
+              <path d={w.d} className="base" />
+              <path d={w.d} className="flow" />
+              <circle r={on ? 4.5 : 3} className="pulse">
+                <animateMotion dur={on ? "1.1s" : `${3.2 + (w.y1 % 7) / 5}s`} repeatCount="indefinite" path={w.d} keyPoints={on ? "1;0" : "0;1"} keyTimes="0;1" calcMode="linear" />
+              </circle>
+              <circle cx={w.x1} cy={w.y1} r="4.5" className="port" />
+              <circle cx={w.x2} cy={w.y2} r="3.5" className="port core" />
+            </g>
+          );
+        })}
+      </svg>
+
+      <div className="cm-col">{RING.start.map(node)}</div>
+
+      <div className="cm-core-col">
+        <section className={`cm-core${coreBusy ? " busy" : ""}`} ref={core} aria-label="המתאם">
+          <header className="cm-core-h">
+            <div className="cm-orb"><span /><span /><Brain size={22} /></div>
+            <div><b>המתאם</b><span>{coreBusy ? "מחלק שאלות לסוכנים…" : `${home.cards.length} סוכנים מחוברים · ${days} ימים אחרונים`}</span></div>
+          </header>
+
+          <div className="cm-core-rev">
+            <div><span className="cm-lbl">הכנסה</span><b className="sb-num">{money(k.revenue?.value)}</b><Change value={k.revenue?.change_pct} /></div>
+            <Spark rows={home.daily} />
+          </div>
+          <div className="cm-core-kpis">
+            <div><span className="cm-lbl">הזמנות</span><b className="sb-num">{num(k.paid_orders?.value)}</b><Change value={k.paid_orders?.change_pct} /></div>
+            <div><span className="cm-lbl">הזמנה ממוצעת</span><b className="sb-num">{money(k.avg_order_value)}</b></div>
+            <div><span className="cm-lbl">מבקרים ביום</span><b className="sb-num">{range(k.avg_daily_visitors_range, k.avg_daily_visitors)}</b></div>
+          </div>
+
+          <button type="button" className="cm-health" onClick={() => open("data")}>
+            <HealthRing score={home.data_health?.score} />
+            <div><b>אמינות הנתונים</b><span>{home.data_health ? `${home.data_health.grade || ""} · כמה אפשר לסמוך על המספרים` : "אין בדיקות"}</span></div>
+            <ChevronLeft size={16} className="cm-chev" />
+          </button>
+
+          {pending > 0 && (
+            <button type="button" className="cm-pending" onClick={goApprovals}>
+              <Inbox size={16} /><span><b className="sb-num">{num(pending)}</b> {pending === 1 ? "פעולה מחכה" : "פעולות מחכות"} לאישור שלך</span><ChevronLeft size={16} className="cm-chev" />
+            </button>
+          )}
+
+          <div className="cm-attn">
+            <h4>מה דורש תשומת לב</h4>
+            {attention.length ? attention.map((c) => {
+              const d = DESKS.find((x) => x.id === c.id);
+              return (
+                <button key={c.id} type="button" className={`cm-attn-i t-${c.tone}`} onClick={() => open(c.id)}>
+                  <i aria-hidden="true" /><span><b>{d.short}</b> {c.insight}</span>
+                </button>
+              );
+            }) : <p className="cm-calm"><CheckCircle2 size={14} />כל הסוכנים מדווחים שהגזרה שלהם תקינה.</p>}
+          </div>
+
+          <form className="cm-core-ask" onSubmit={submit}>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="שאלה לכל הסוכנים…" aria-label="שאלה למתאם" disabled={coreBusy} />
+            <button type="submit" disabled={!q.trim() || coreBusy} aria-label="שליחה"><ArrowUp size={16} /></button>
+          </form>
+          <div className="cm-core-chips">{DESKS[0].asks.slice(0, 2).map((t) => <button key={t} type="button" onClick={() => askCore(t)} disabled={coreBusy}>{t}</button>)}</div>
+        </section>
+        <div className="cm-base">{node(RING.base)}</div>
+      </div>
+
+      <div className="cm-col">{RING.end.map(node)}</div>
     </div>
-    {home.pending_actions?.length > 0 && (<>
-      <h2 className="sb-h2">מחכה לאישור שלך<small>הסוכנים הציעו, שום דבר לא בוצע עדיין</small></h2>
-      <section className="sb-card sb-card-pad"><ActionsList actions={home.pending_actions} dbName={dbName} onChange={reload} /></section>
-    </>)}
-    <h2 className="sb-h2">הסוכנים<small>תובנה אחת מכל סוכן, מחושבת מהנתונים של {days} הימים האחרונים</small></h2>
-    <div className="sb-agents">{home.cards.map((c) => <AgentCard key={c.id} c={c} open={open} ask={ask} />)}</div>
+  );
+}
+
+// ── Approvals: every action an agent proposed ─────────────────────────────────
+function ApprovalsPage({ dbName, onChange }) {
+  const [list, setList] = useState(null); const [error, setError] = useState(null);
+  const load = () => fetch(`/api/store-brain/actions${dbName ? `?dbName=${encodeURIComponent(dbName)}` : ""}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setList(j.actions || []); }).catch((e) => setError(e.message));
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName]);
+  if (error) return <div className="sb-banner err"><XCircle size={16} />{error}</div>;
+  if (!list) return <div className="sb-card sb-skel" style={{ height: 220 }} />;
+  const open = list.filter((a) => a.status === "pending" || a.status === "partial");
+  const past = list.filter((a) => !(a.status === "pending" || a.status === "partial"));
+  const changed = () => { load(); onChange?.(); };
+  return (<>
+    <Figs items={[
+      { k: "מחכות לאישור", v: num(open.length), alert: open.length > 0 },
+      { k: "בוצעו", v: num(list.filter((a) => a.status === "done").length) },
+      { k: "נדחו או פגו", v: num(list.filter((a) => a.status === "rejected" || a.status === "expired").length) },
+    ]} />
+    <Panel title="מחכה לאישור שלך" aside="הסוכנים רק מציעים. כלום לא משתנה בלי אישור כאן" note="הצעה שלא אושרה תוך 7 ימים פגה.">
+      <ActionsList actions={open} dbName={dbName} onChange={changed} />
+    </Panel>
+    <h2 className="sb-h2">היסטוריה<small>50 הפעולות האחרונות</small></h2>
+    <section className="sb-card sb-card-pad"><ActionsList actions={past} dbName={dbName} onChange={changed} empty="עוד אין פעולות" /></section>
   </>);
 }
 
@@ -476,13 +674,16 @@ function Wire({ w }) {
   );
 }
 
-function ChatPanel({ desk, dbName, convo, setConvo, setWorking, onClose }) {
+function ChatPanel({ desk, initial, dbName, convo, setConvo, setWorking, onClose }) {
   const [input, setInput] = useState("");
   const busy = convo.busy;
   const feed = useRef(null);
   const Icon = ICON[desk.id];
   useEffect(() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; }, [convo]);
   useEffect(() => { const k = (e) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const sent = useRef(false);
+  // A question typed on the command map is sent as soon as the panel opens.
+  useEffect(() => { if (initial && !sent.current) { sent.current = true; ask(initial); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   async function ask(text) {
     if (busy || !text.trim()) return;
@@ -519,10 +720,10 @@ function ChatPanel({ desk, dbName, convo, setConvo, setWorking, onClose }) {
 
   return (<>
     <div className="sb-scrim" onClick={onClose} />
-    <aside className="sb-panel" role="dialog" aria-modal="true" aria-label={`שיחה עם ${desk.agent}`}>
+    <aside className="sb-panel" role="dialog" aria-modal="true" aria-label={`שיחה עם ${desk.orchestrator ? "המתאם" : desk.agent}`}>
       <div className="sb-panel-h">
         <span className="sb-agent-ico"><Icon size={18} /></span>
-        <div><b>{desk.agent}</b><span>{desk.orchestrator ? "שואל את כל הסוכנים ומחבר תשובה אחת" : `רואה את כל הנתונים של ${desk.name}`}</span></div>
+        <div><b>{desk.orchestrator ? "המתאם" : desk.agent}</b><span>{desk.orchestrator ? "שואל את כל הסוכנים ומחבר תשובה אחת" : `רואה את כל הנתונים של ${desk.name}`}</span></div>
         <button type="button" className="sb-close" onClick={onClose} aria-label="סגירה"><X size={18} /></button>
       </div>
       <div className="sb-feed" ref={feed}>
@@ -539,7 +740,7 @@ function ChatPanel({ desk, dbName, convo, setConvo, setWorking, onClose }) {
                 {m.error && <div className="sb-err">שגיאה: {m.error}</div>}
               </div>
             )}
-            {busy && i === convo.messages.length - 1 && !m.content && <span className="sb-thinking">{m.wires?.some((w) => !w.answer) ? "הסוכנים עובדים" : m.wires?.length ? "העורך כותב" : "קורא את הנתונים"}</span>}
+            {busy && i === convo.messages.length - 1 && !m.content && <span className="sb-thinking">{m.wires?.some((w) => !w.answer) ? "הסוכנים עובדים" : m.wires?.length ? "המתאם כותב" : "קורא את הנתונים"}</span>}
           </div>
         )))}
       </div>
@@ -635,14 +836,67 @@ function ConnectionsPanel({ dbName, onClose, onChanged }) {
   </>);
 }
 
-// ── The brain ─────────────────────────────────────────────────────────────────
+// ── The unified shell ─────────────────────────────────────────────────────────
+// One sidebar for everything: the command map, approvals, marketing (campaigns,
+// e-mail + SMS), customers (profiles, avatars), the specialist agents, and the
+// store-management tools of the client dashboard (embedded as they are).
+const VIEWS = {
+  home: { label: "מרכז הפיקוד", Icon: Workflow, desk: "home", title: "מרכז הפיקוד", sub: "כל סוכן, למה הוא מחובר ומה מצב הגזרה שלו. כולם מדווחים למתאם." },
+  approvals: { label: "אישורים", Icon: Inbox, desk: "home", title: "אישורים", sub: "פעולות שהסוכנים הציעו: קמפיינים, קהלים ודיוור. שום דבר לא רץ בלי אישור." },
+  campaigns: { label: "קמפיינים", Icon: Megaphone, desk: "campaigns" },
+  messaging: { label: "אימייל ו-SMS", Icon: Mail, desk: "messaging" },
+  customers: { label: "פרופילי לקוחות", Icon: UserRound, desk: "profiles", optimizer: "profiles", title: "פרופילי לקוחות", sub: "כל לקוח מזוהה: חיפושים, שיחות, הזמנות וגלישה באתר." },
+  profiles: { label: "אווטארים", Icon: Users, desk: "profiles", title: "אווטארים של קהל הלקוחות", sub: "קבוצות קונים לפי מה שקנו ואיך הם קונים, עם פעולה לכל קבוצה." },
+  journey: { label: "מסע לקוח", Icon: Route, desk: "journey" },
+  cart: { label: "עגלות", Icon: ShoppingCart, desk: "cart" },
+  search: { label: "חיפוש", Icon: Search, desk: "search" },
+  concierge: { label: "צ'אטבוט", Icon: MessageCircle, desk: "concierge" },
+  merch: { label: "מוצרים וקטגוריות", Icon: Package, desk: "merch" },
+  data: { label: "אמינות נתונים", Icon: ShieldCheck, desk: "data" },
+  "m-suggestions": { label: "הצעות לשיפור", Icon: Lightbulb, optimizer: "suggestions", title: "הצעות לשיפור", sub: "הצעות שבועיות לשיפור החיפוש והמכירות." },
+  "m-promos": { label: "קידומים פעילים", Icon: Zap, optimizer: "campaigns", title: "קידומים פעילים", sub: "מוצרים וקטגוריות שמקודמים עכשיו בתוצאות." },
+  "m-results": { label: "סידור תוצאות", Icon: ListOrdered, optimizer: "results", title: "סידור תוצאות", sub: "איך התוצאות מסודרות לכל חיפוש." },
+  "m-products": { label: "ניהול מוצרים", Icon: SlidersHorizontal, optimizer: "products", title: "ניהול מוצרים", sub: "הסתרה, הבלטה ותיקון מוצרים בחיפוש." },
+  "m-chatbot": { label: "הגדרות צ'אטבוט", Icon: Bot, optimizer: "agent", title: "הגדרות צ'אטבוט", sub: "ההנחיות והידע של הצ'אטבוט בחנות." },
+};
+const NAV = [
+  { items: ["home", "approvals"] },
+  { group: "שיווק", items: ["campaigns", "messaging"] },
+  { group: "לקוחות", items: ["customers", "profiles"] },
+  { group: "סוכנים", items: ["journey", "cart", "search", "concierge", "merch", "data"] },
+  { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-results", "m-products", "m-chatbot"] },
+];
+// Client-dashboard panel ids (their onNavigate) → views here.
+const FROM_PANEL = { suggestions: "m-suggestions", campaigns: "m-promos", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers", analytics: "home", journeys: "journey" };
+
+function ManagePanels({ view, go }) {
+  const nav = (id) => go(FROM_PANEL[id] || "home");
+  const panel = VIEWS[view]?.optimizer;
+  return (
+    <div className="cm-manage">
+      {panel === "profiles" && <ProfilesPanel visible />}
+      {panel === "suggestions" && <WeeklySuggestionsPanel visible onNavigate={nav} />}
+      {panel === "campaigns" && <ActiveCampaignsPanel visible onNavigate={nav} />}
+      {panel === "results" && <ResultsPanel onNavigate={nav} />}
+      {panel === "products" && <ClientProductsPanel visible onNavigate={nav} />}
+      {panel === "agent" && <ClientChatbotPanel visible onNavigate={nav} />}
+    </div>
+  );
+}
+
 export default function StoreBrain({ session, embedded = false }) {
   const isAdmin = session?.user?.email?.toLowerCase() === "galpaz2210@gmail.com";
   const [dbName, setDbNameState] = useState("");
   const [draft, setDraft] = useState("");
   useEffect(() => { const v = (isAdmin && window.localStorage.getItem("storeBrainDb")) || ""; setDbNameState(v); setDraft(v); }, [isAdmin]);
   const setDbName = (v) => { setDbNameState(v); if (isAdmin) window.localStorage.setItem("storeBrainDb", v); };
-  const [deskId, setDeskId] = useState("home");
+  const [view, setViewState] = useState("home");
+  useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v && VIEWS[v]) setViewState(v); }, []);
+  const setView = (v) => {
+    setViewState(v);
+    const url = new URL(window.location.href); if (v === "home") url.searchParams.delete("view"); else url.searchParams.set("view", v);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  };
   const [days, setDays] = useState(7);
   const [home, setHome] = useState(null);
   const [pages, setPages] = useState({});
@@ -651,11 +905,16 @@ export default function StoreBrain({ session, embedded = false }) {
   const [convos, setConvos] = useState({});
   const [working, setWorking] = useState(() => new Set());
   const [chat, setChat] = useState(null);
+  const [opening, setOpening] = useState(null);
   const [mcp, setMcp] = useState(false);
   const [conns, setConns] = useState(false);
-  const desk = DESKS.find((d) => d.id === deskId) || DESKS[0];
+  const [usedManage, setUsedManage] = useState(false);
+  const meta = VIEWS[view] || VIEWS.home;
+  const deskId = meta.desk && !meta.optimizer && view !== "approvals" && view !== "home" ? meta.desk : null;
+  const desk = DESKS.find((d) => d.id === (meta.desk || "home")) || DESKS[0];
   const ready = !isAdmin || dbName;
   const params = (extra) => { const p = new URLSearchParams({ days: String(days), ...extra }); if (isAdmin && dbName) p.set("dbName", dbName); return p; };
+  useEffect(() => { if (meta.optimizer) setUsedManage(true); }, [meta.optimizer]);
 
   async function loadHome() {
     if (!ready) return;
@@ -667,7 +926,7 @@ export default function StoreBrain({ session, embedded = false }) {
 
   const pageKey = `${dbName}:${days}:${deskId}`;
   useEffect(() => {
-    if (!ready || desk.orchestrator || pages[pageKey]) return;
+    if (!ready || !deskId || pages[pageKey]) return;
     setPages((s) => ({ ...s, [pageKey]: { loading: true } }));
     fetch(`/api/store-brain/desk?${params({ desk: deskId })}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setPages((s) => ({ ...s, [pageKey]: { data: j.data } })); })
       .catch((e) => setPages((s) => ({ ...s, [pageKey]: { error: e.message } })));
@@ -675,34 +934,50 @@ export default function StoreBrain({ session, embedded = false }) {
   }, [pageKey, ready]);
 
   const page = pages[pageKey];
-  const Page = PAGES[deskId];
+  const Page = deskId && PAGES[deskId];
   const chatDesk = chat && DESKS.find((d) => d.id === chat);
   const convo = (chat && convos[chat]) || { messages: [], busy: false };
   const setConvo = (id) => (fn) => setConvos((c) => ({ ...c, [id]: fn(c[id] || { messages: [], busy: false }) }));
   const refresh = () => { setPages({}); loadHome(); };
+  const ask = (id, text) => { setOpening(text || null); setChat(id); };
+  const pending = home?.pending_actions?.length || 0;
+  const toneOf = (id) => home?.cards?.find((c) => c.id === id)?.tone;
+  const title = meta.title || desk.name;
+  const sub = meta.sub || desk.tagline;
+  const counts = home?.cards?.reduce((m, c) => ({ ...m, [c.tone]: (m[c.tone] || 0) + 1 }), {}) || {};
 
   return (
-    <div className={`sb-root${embedded ? " sb-embedded" : ""}`}>
-      <nav className="sb-side" aria-label="סוכנים">
-        <div className="sb-brand"><span className="sb-brand-mark"><Brain size={18} /></span><div><b>מוח החנות</b><span>{home?.dbName || dbName || "—"}</span></div></div>
-        <ul className="sb-nav">
-          {DESKS.map((d) => {
-            const Icon = ICON[d.id];
-            const busy = working.has(d.id) || convos[d.id]?.busy;
-            return (
-              <li key={d.id}>
-                <button type="button" className="sb-nav-item" aria-current={d.id === deskId ? "page" : undefined} onClick={() => setDeskId(d.id)}>
-                  <Icon size={17} /><span className="sb-nav-label">{d.orchestrator ? "סקירה" : d.name}</span>{busy && <span className="sb-working" aria-label="עובד" />}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+    <div className={`sb-root cm-root${embedded ? " sb-embedded" : ""}`}>
+      <nav className="sb-side" aria-label="ניווט">
+        <div className="sb-brand"><span className="sb-brand-mark"><Brain size={18} /></span><div><b>מוח החנות</b><span dir="ltr">{home?.dbName || dbName || "—"}</span></div></div>
+        <div className="sb-nav">
+          {NAV.map((g, gi) => (
+            <div key={gi} className="sb-nav-g">
+              {g.group && <div className="sb-nav-gt">{g.group}</div>}
+              <ul>
+                {g.items.map((id) => {
+                  const v = VIEWS[id]; const busy = working.has(v.desk) || (v.desk && convos[v.desk]?.busy);
+                  const tone = !v.optimizer && id !== "home" && id !== "approvals" ? toneOf(v.desk) : null;
+                  return (
+                    <li key={id}>
+                      <button type="button" className="sb-nav-item" aria-current={id === view ? "page" : undefined} onClick={() => setView(id)}>
+                        <v.Icon size={17} /><span className="sb-nav-label">{v.label}</span>
+                        {busy ? <span className="sb-working" aria-label="עובד" />
+                          : id === "approvals" && pending ? <span className="sb-badge sb-num">{pending}</span>
+                            : tone === "bad" || tone === "warn" ? <span className={`sb-dot ${tone}`} title={TONE[tone].label} /> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
         <div className="sb-side-foot">
           {isAdmin && <form className="sb-row-flex" onSubmit={(e) => { e.preventDefault(); setDbName(draft.trim()); }}><input dir="ltr" className="sb-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="dbName" aria-label="חנות" /><button className="sb-btn">טעינה</button></form>}
           <div className="sb-row-flex">
             <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setConns(true)} disabled={!ready}><Plug size={14} />חיבורים</button>
-            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setMcp(true)}><KeyRound size={14} />ייצוא MCP</button>
+            <button type="button" className="sb-btn" style={{ flex: 1 }} onClick={() => setMcp(true)}><KeyRound size={14} />MCP</button>
             {embedded && <a className="sb-btn" href="/dashboard/brain" aria-label="מסך מלא"><Maximize2 size={14} /></a>}
           </div>
         </div>
@@ -710,24 +985,41 @@ export default function StoreBrain({ session, embedded = false }) {
 
       <div className="sb-page">
         <header className="sb-top">
-          <div><h1>{desk.orchestrator ? "סקירה" : desk.name}</h1><p>{desk.orchestrator ? "מה כל סוכן רואה עכשיו" : desk.tagline}</p></div>
+          <div>
+            <h1>{title}</h1>
+            <p>{sub}</p>
+            {view === "home" && home && <div className="cm-tally">
+              <span><i className="good" />{num(counts.good || 0)} תקינים</span>
+              <span><i className="warn" />{num(counts.warn || 0)} לבדיקה</span>
+              <span><i className="bad" />{num(counts.bad || 0)} דורשים טיפול</span>
+            </div>}
+          </div>
           <div className="sb-row-flex">
-            <div className="sb-seg" role="group" aria-label="תקופה">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{d} ימים</button>)}</div>
-            <button type="button" className="sb-btn" onClick={refresh} aria-label="רענון"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
-            <button type="button" className="sb-btn sb-btn-primary" onClick={() => setChat(deskId)} disabled={!ready}><Sparkles size={14} />{desk.orchestrator ? "שאל את העורך הראשי" : `שאל את ${desk.agent}`}</button>
+            {!meta.optimizer && view !== "approvals" && <div className="sb-seg" role="group" aria-label="תקופה">{[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{d} ימים</button>)}</div>}
+            {!meta.optimizer && <button type="button" className="sb-btn" onClick={refresh} aria-label="רענון"><RefreshCw size={14} className={loading ? "sb-spin" : ""} /></button>}
+            {meta.desk && <button type="button" className="sb-btn sb-btn-primary" onClick={() => ask(desk.id)} disabled={!ready}><Sparkles size={14} />{desk.orchestrator ? "שאל את המתאם" : `שאל את ${desk.agent}`}</button>}
           </div>
         </header>
-        <main className="sb-content" key={deskId}>
+        <main className={`sb-content${view === "home" ? " cm-wide" : ""}`} key={view}>
           {error && <div className="sb-banner err"><XCircle size={16} />{error}</div>}
           {isAdmin && !dbName && <div className="sb-banner">בחרו חנות (dbName) בתחתית התפריט.</div>}
-          {ready && (desk.orchestrator
-            ? <Home home={home} days={days} open={setDeskId} ask={setChat} dbName={isAdmin ? dbName : undefined} reload={loadHome} />
-            : page?.data ? <Page d={page.data} query={params} dbName={isAdmin ? dbName : undefined} openConnections={() => setConns(true)} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} /> : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
-            : <><div className="sb-card sb-skel" style={{ height: 88 }} /><div className="sb-grid-2"><div className="sb-card sb-skel" style={{ height: 300 }} /><div className="sb-card sb-skel" style={{ height: 300 }} /></div></>)}
+          {ready && view === "home" && <CommandMap home={home} days={days} open={setView} ask={(id) => ask(id)} askCore={(t) => ask("home", t)} working={working} coreBusy={!!convos.home?.busy} goApprovals={() => setView("approvals")} />}
+          {ready && view === "approvals" && <ApprovalsPage dbName={isAdmin ? dbName : undefined} onChange={loadHome} />}
+          {ready && Page && (page?.data ? <Page d={page.data} query={params} dbName={isAdmin ? dbName : undefined} openConnections={() => setConns(true)} reload={() => setPages((st) => { const n = { ...st }; delete n[pageKey]; return n; })} />
+            : page?.error ? <div className="sb-banner err"><XCircle size={16} />{page.error}</div>
+              : <><div className="sb-card sb-skel" style={{ height: 88 }} /><div className="sb-grid-2"><div className="sb-card sb-skel" style={{ height: 300 }} /><div className="sb-card sb-skel" style={{ height: 300 }} /></div></>)}
         </main>
+        {/* The client dashboard's tools. The provider stays mounted once opened, so its store data loads once. */}
+        {ready && usedManage && (
+          <div className={meta.optimizer ? "sb-content cm-manage-wrap" : "cm-hidden"}>
+            <OptimizerProvider key={dbName} isAdmin={isAdmin} store={isAdmin ? dbName : undefined}>
+              <ManagePanels view={meta.optimizer ? view : null} go={setView} />
+            </OptimizerProvider>
+          </div>
+        )}
       </div>
 
-      {chatDesk && <ChatPanel key={chat} desk={chatDesk} dbName={isAdmin ? dbName : undefined} convo={convo} setConvo={setConvo(chat)} setWorking={setWorking} onClose={() => setChat(null)} />}
+      {chatDesk && <ChatPanel key={chat} desk={chatDesk} initial={opening} dbName={isAdmin ? dbName : undefined} convo={convo} setConvo={setConvo(chat)} setWorking={setWorking} onClose={() => { setChat(null); setOpening(null); }} />}
       {mcp && <McpPanel dbName={isAdmin ? dbName : undefined} onClose={() => setMcp(false)} />}
       {conns && <ConnectionsPanel dbName={isAdmin ? dbName : undefined} onClose={() => setConns(false)} onChanged={refresh} />}
     </div>

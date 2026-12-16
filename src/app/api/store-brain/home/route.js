@@ -31,6 +31,12 @@ export async function GET(request) {
       data_health: snapshot.data_health && { score: snapshot.data_health.score, grade: snapshot.data_health.grade },
       cards: agentCards({ snapshot, journey, campaigns, categories, profiles, meta, messaging }),
       pending_actions: pending.filter((a) => a.status === 'pending'),
+      // What each agent is plugged into, for the lines on the command map.
+      sources: {
+        checks: Object.fromEntries((snapshot.data_health?.checks || []).map((c) => [c.key, c.status])),
+        meta: meta == null ? 'unknown' : meta.error ? 'bad' : meta.connected ? 'ok' : 'missing',
+        flashy: messaging == null ? 'unknown' : messaging.error ? 'bad' : messaging.connected ? 'ok' : 'missing',
+      },
     });
   } catch (err) {
     console.error('[store-brain home]', err);

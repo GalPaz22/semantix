@@ -2,9 +2,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const Context = createContext(null);
-export function OptimizerProvider({ isAdmin, children }) {
+// `store` (optional) pins the store from outside (the store brain shell) and hides the picker.
+export function OptimizerProvider({ isAdmin, store: pinned, children }) {
   const [stores, setStores] = useState([]);
-  const [selectedStore, setSelectedStore] = useState('');
+  const [pickedStore, setSelectedStore] = useState('');
+  const controlled = pinned !== undefined;
+  const selectedStore = controlled ? pinned || '' : pickedStore;
   const [storeError, setStoreError] = useState('');
   const [version, setVersion] = useState(0);
   const [days, setDays] = useState(null);
@@ -28,7 +31,7 @@ export function OptimizerProvider({ isAdmin, children }) {
     return data;
   }, [isAdmin, selectedStore]);
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isAdmin || controlled) return;
     let live = true;
     const controller = new AbortController();
     fetch('/api/customer-dashboard/stores', { cache: 'no-store', signal: controller.signal }).then(async response => {
@@ -41,7 +44,7 @@ export function OptimizerProvider({ isAdmin, children }) {
       else if (initialStore) setStoreError('החנות שנבחרה אינה זמינה');
     }).catch(e => { if (live) setStoreError(e.message); });
     return () => { live = false; controller.abort(); };
-  }, [isAdmin]);
+  }, [isAdmin, controlled]);
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
@@ -61,7 +64,7 @@ export function OptimizerProvider({ isAdmin, children }) {
     refresh(); return result;
   }, [request, refresh]);
   return <Context.Provider value={{ request, streamUrl, mutate, refresh, version, ready, days: resolvedDays, setDays, dashboard, loading, error }}>
-    {isAdmin && <div className="lg:mr-64 border-b border-slate-200 bg-indigo-50 p-3 text-sm" dir="rtl">
+    {isAdmin && !controlled && <div className="lg:mr-64 border-b border-slate-200 bg-indigo-50 p-3 text-sm" dir="rtl">
       <label className="flex items-center gap-3">תצוגת לקוח — בחר חנות
         <select aria-label="בחר חנות" className="rounded-lg border border-slate-200 bg-white p-2" value={selectedStore} onChange={e => {
           const value = e.target.value;
