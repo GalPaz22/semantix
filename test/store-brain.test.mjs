@@ -185,3 +185,15 @@ test('ghost carts: a lone server-side product add with no other activity is a gh
   assert.equal(cartSessions, 4);
   assert.deepEqual([...ghosts], ['sess_bot1']);
 });
+
+test('page views from the browsing beacon become journey steps inside the window', async () => {
+  const { pageViewsOf } = await import('../lib/store-brain/desks-data.js');
+  const now = Date.now(); const ago = (h) => new Date(now - h * 3600000);
+  const rows = [{ _id: 'vis_1791097501952_abc', trail: [
+    { at: ago(400), t: 'home' }, { at: ago(5), t: 'home' }, { at: ago(4), t: 'category' }, { at: ago(3), t: 'product' }, { at: ago(2), t: 'cart' }, { at: ago(1), t: 'page' },
+  ] }];
+  const db = { listCollections: () => ({ toArray: async () => [{ name: 'visitor_profiles' }] }), collection: () => ({ find: () => ({ toArray: async () => rows }) }) };
+  const evs = await pageViewsOf(db, ago(48), new Date(now));
+  assert.deepEqual(evs.map((e) => e.type), ['home', 'category', 'product_view', 'page']);
+  assert.ok(evs.every((e) => e.s === 'vis_1791097501952_abc'));
+});
