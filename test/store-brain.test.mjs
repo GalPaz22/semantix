@@ -152,7 +152,6 @@ test('data_health is a read-only MCP tool', async () => {
 });
 
 import { DESKS } from '../lib/store-brain/desks.js';
-import { TOOL_LIST } from '../lib/store-brain/registry.js';
 
 test('every desk uses only real tools, and the home desk is the one orchestrator', () => {
   const names = new Set(TOOL_LIST.map((t) => t.name));
