@@ -1,0 +1,20 @@
+# The store-brain agents' own rounds: every 30 minutes, one due job (a store's
+# housekeeping or one desk's round) runs at /api/store-brain/patrol. Each store
+# turns rounds on in the brain (עצמאות הסוכנים → סיור יומי); a desk runs once a day.
+# Needs the repository secret BRAIN_PATROL_SECRET, equal to the Vercel env var.
+name: brain-patrol
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run one patrol job
+        env:
+          SECRET: ${{ secrets.BRAIN_PATROL_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "BRAIN_PATROL_SECRET is not set"; exit 0; fi
+          curl -sS --max-time 70 -X POST -H "X-Brain-Patrol: $SECRET" https://www.semantix-ai.com/api/store-brain/patrol | head -c 2000

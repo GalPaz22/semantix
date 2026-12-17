@@ -9,7 +9,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
-  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole,
+  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import { OptimizerProvider } from "../client-demo/OptimizerContext";
@@ -309,7 +309,86 @@ function CommandMap({ home, days, open, ask, askCore, working, coreBusy, goAppro
   );
 }
 
-// ── Approvals: every action an agent proposed ─────────────────────────────────
+// ── Actions: what the agents did alone, what waits for approval, their rounds ──
+const MODE_LABEL = { auto: "לבד", approve: "באישור", off: "כבוי" };
+function AutonomyPanel({ dbName }) {
+  const [d, setD] = useState(null); const [err, setErr] = useState(null); const [saving, setSaving] = useState(false);
+  const q = dbName ? `?dbName=${encodeURIComponent(dbName)}` : "";
+  useEffect(() => { fetch(`/api/store-brain/autonomy${q}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setD(j); }).catch((e) => setErr(e.message)); }, [q]);
+  const save = async (patch) => {
+    setSaving(true); setErr(null);
+    try {
+      const r = await fetch("/api/store-brain/autonomy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, ...patch }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setD(j);
+    } catch (e) { setErr(e.message); } finally { setSaving(false); }
+  };
+  if (err && !d) return <div className="sb-banner err"><XCircle size={16} />{err}</div>;
+  if (!d) return <div className="sb-card sb-skel" style={{ height: 160 }} />;
+  const p = d.policy;
+  return (
+    <Panel title="עצמאות הסוכנים" aside={p.paused ? "הסוכנים מושהים: כל שינוי מחכה לאישור" : `עד ${p.daily_limit} שינויים לבד ביממה`}
+      note="לבד = הסוכן מבצע ומדווח, ואפשר לבטל כל שינוי. באישור = השינוי מחכה כאן. כבוי = הסוכן רק מתאר מה היה משנה. שינוי בחיפוש שהוריד הוספות לעגלה ולחיצות מתבטל לבד אחרי 3 ימים.">
+      {err && <div className="sb-err">{err}</div>}
+      <div className="sb-auto-top">
+        <button type="button" className={`sb-btn${p.paused ? " sb-btn-primary" : ""}`} disabled={saving} onClick={() => save({ paused: !p.paused })}>{p.paused ? <><Play size={14} />הפעלת הסוכנים</> : <><PauseCircle size={14} />השהיית כל הסוכנים</>}</button>
+        <label className="sb-auto-check"><input type="checkbox" checked={!!p.patrol} disabled={saving} onChange={(e) => save({ patrol: e.target.checked })} />סיור יומי: כל סוכן בודק את התחום שלו ומתקן בלי שישאלו אותו</label>
+        <label className="sb-auto-num">שינויים לבד ביממה <input type="number" min={0} max={100} defaultValue={p.daily_limit} disabled={saving} onBlur={(e) => Number(e.target.value) !== p.daily_limit && save({ daily_limit: Number(e.target.value) })} /></label>
+      </div>
+      <ul className="sb-auto-list">
+        {d.areas.map((a) => (
+          <li key={a.id}>
+            <div><b>{a.title}</b><span className="sb-muted">{a.detail}</span></div>
+            <div className="sb-seg" role="group" aria-label={a.title}>
+              {d.modes.map((m) => <button key={m} type="button" aria-pressed={a.mode === m} disabled={saving} onClick={() => a.mode !== m && save({ areas: { [a.id]: m } })}>{MODE_LABEL[m]}</button>)}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="sb-auto-top">
+        <label className="sb-auto-num">נמען בדיקה (מייל) <input type="email" dir="ltr" placeholder={p.test_email || "you@store.co.il"} disabled={saving} onBlur={(e) => e.target.value && save({ test_email: e.target.value })} /></label>
+        <label className="sb-auto-num">נמען בדיקה (SMS) <input type="tel" dir="ltr" placeholder={p.test_phone || "05x…"} disabled={saving} onBlur={(e) => e.target.value && save({ test_phone: e.target.value })} /></label>
+        {!d.messaging_connected && <span className="sb-muted">דיוור Semantix לא מחובר למוח עדיין (SEMANTIX_ADMIN_TOKEN).</span>}
+      </div>
+    </Panel>
+  );
+}
+
+const PATROL_DESKS = ["search", "merch", "cart", "data", "campaigns", "messaging"];
+function PatrolPanel({ dbName, onChange }) {
+  const [list, setList] = useState(null); const [busy, setBusy] = useState(null); const [err, setErr] = useState(null);
+  const q = dbName ? `?dbName=${encodeURIComponent(dbName)}` : "";
+  const load = () => fetch(`/api/store-brain/patrol${q}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setList(j.patrols || []); }).catch((e) => setErr(e.message));
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [q]);
+  const run = async (desk) => {
+    setBusy(desk); setErr(null);
+    try {
+      const r = await fetch("/api/store-brain/patrol", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, desk }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); await load(); onChange?.();
+    } catch (e) { setErr(e.message); } finally { setBusy(null); }
+  };
+  return (
+    <Panel title="סיורים" aside="מה כל סוכן בדק ועשה לבד" note="סיור לוקח עד דקה. הסוכן פועל רק לפי העצמאות שהוגדרה למעלה.">
+      {err && <div className="sb-err">{err}</div>}
+      <div className="sb-row-flex" style={{ flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+        {PATROL_DESKS.map((id) => { const desk = DESKS.find((x) => x.id === id); return (
+          <button key={id} type="button" className="sb-btn" disabled={!!busy} onClick={() => run(id)}>{busy === id ? <Loader2 size={14} className="sb-spin" /> : <Play size={14} />}סיור: {desk?.agent || id}</button>
+        ); })}
+      </div>
+      {!list ? <div className="sb-skel" style={{ height: 60 }} /> : !list.length ? <div className="sb-empty">עוד לא היו סיורים</div> : (
+        <ul className="sb-actions">
+          {list.slice(0, 8).map((r) => (
+            <li key={r.id} className="sb-action">
+              <div className="sb-action-h"><b>{DESKS.find((x) => x.id === r.desk)?.agent || r.desk}</b><span className="sb-pill neutral">{new Date(r.at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })}</span></div>
+              <p className="sb-action-why" style={{ whiteSpace: "pre-wrap" }}>{r.text || "—"}</p>
+              {r.actions?.length > 0 && <p className="sb-action-why sb-muted">{r.actions.map((a) => `${a.summary} (${a.status === "done" ? "בוצע" : a.status === "pending" ? "מחכה לאישור" : a.status})`).join(" · ")}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 function ApprovalsPage({ dbName, onChange }) {
   const [list, setList] = useState(null); const [error, setError] = useState(null);
   const load = () => fetch(`/api/store-brain/actions${dbName ? `?dbName=${encodeURIComponent(dbName)}` : ""}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setList(j.actions || []); }).catch((e) => setError(e.message));
@@ -317,18 +396,26 @@ function ApprovalsPage({ dbName, onChange }) {
   if (error) return <div className="sb-banner err"><XCircle size={16} />{error}</div>;
   if (!list) return <div className="sb-card sb-skel" style={{ height: 220 }} />;
   const open = list.filter((a) => a.status === "pending" || a.status === "partial");
-  const past = list.filter((a) => !(a.status === "pending" || a.status === "partial"));
+  const alone = list.filter((a) => a.mode === "auto" && a.status !== "pending");
+  const past = list.filter((a) => !(a.status === "pending" || a.status === "partial") && a.mode !== "auto");
+  const dayAgo = Date.now() - 86400000;
   const changed = () => { load(); onChange?.(); };
   return (<>
     <Figs items={[
+      { k: "בוצעו לבד ביממה", v: num(alone.filter((a) => new Date(a.created_at) > dayAgo).length) },
+      { k: "פעילים עכשיו", v: num(list.filter((a) => a.status === "done").length) },
       { k: "מחכות לאישור", v: num(open.length), alert: open.length > 0 },
-      { k: "בוצעו", v: num(list.filter((a) => a.status === "done").length) },
-      { k: "נדחו או פגו", v: num(list.filter((a) => a.status === "rejected" || a.status === "expired").length) },
+      { k: "בוטלו", v: num(list.filter((a) => a.status === "undone").length), s: "ביד או אחרי מדידה" },
     ]} />
-    <Panel title="מחכה לאישור שלך" aside="הסוכנים רק מציעים. כלום לא משתנה בלי אישור כאן" note="הצעה שלא אושרה תוך 7 ימים פגה.">
+    <AutonomyPanel dbName={dbName} />
+    <Panel title="מחכה לאישור שלך" aside="שינויים בתחומים שמוגדרים 'באישור'" note="הצעה שלא אושרה תוך 7 ימים פגה.">
       <ActionsList actions={open} dbName={dbName} onChange={changed} />
     </Panel>
-    <h2 className="sb-h2">היסטוריה<small>50 הפעולות האחרונות</small></h2>
+    <Panel title="מה הסוכנים עשו לבד" aside="כל שינוי אפשר לבטל">
+      <ActionsList actions={alone} dbName={dbName} onChange={changed} empty="הסוכנים עוד לא שינו כלום לבד" />
+    </Panel>
+    <PatrolPanel dbName={dbName} onChange={changed} />
+    <h2 className="sb-h2">היסטוריה<small>הצעות שאושרו, נדחו או פגו</small></h2>
     <section className="sb-card sb-card-pad"><ActionsList actions={past} dbName={dbName} onChange={changed} empty="עוד אין פעולות" /></section>
   </>);
 }
@@ -416,7 +503,9 @@ function ConciergePage({ d }) {
 }
 
 // ── Actions the agents proposed ───────────────────────────────────────────────
-const ACTION_STATUS = { pending: "מחכה לאישור", running: "רץ", done: "בוצע", partial: "בוצע חלקית", failed: "נכשל", rejected: "נדחה", expired: "פג תוקף" };
+const ACTION_STATUS = { pending: "מחכה לאישור", running: "רץ", done: "בוצע", partial: "בוצע חלקית", failed: "נכשל", rejected: "נדחה", expired: "פג תוקף", undone: "בוטל", undoing: "מבטל" };
+const VERDICT = { waiting: "נמדד אחרי 3 ימים", better: "שיפור", same: "בלי שינוי ברור", worse: "הרע", too_little_traffic: "מעט מדי חיפושים למדידה" };
+const actorOf = (by) => { const id = String(by || "").split(/[:>]/).pop(); const desk = DESKS.find((x) => x.id === id); return `${desk?.agent || by}${String(by || "").startsWith("patrol") ? " (סיור)" : ""}`; };
 function resultLine(a) {
   const r = a.result || {};
   if (a.kind === "meta_budget") return `תקציב ${r.from} ← ${r.to} ${r.currency || ""}`;
@@ -424,6 +513,11 @@ function resultLine(a) {
   if (a.kind === "meta_audience") return `הועלו ${num(r.uploaded)} אנשי קשר (מוצפנים) · התאמה ב-Meta תוך 24 שעות`;
   if (a.kind === "flashy_flow") return `נשלח ל-${num(r.sent)} מתוך ${num(r.recipients)}${r.failed ? ` · ${num(r.failed)} נכשלו` : ""}`;
   if (a.kind === "flashy_test") return `נשלח ל-${r.to}`;
+  if (a.kind?.startsWith("search_")) return `${r.products?.length ? r.products.map((p) => p.name).slice(0, 4).join(", ") : ""}${r.expires_at ? ` · פעיל עד ${new Date(r.expires_at).toLocaleDateString("he-IL")}` : ""}`;
+  if (a.kind === "tracking_rule" || a.kind === "storefront_setting") return `${r.path}: ${JSON.stringify(r.before?.[0]?.value ?? null)} ← ${JSON.stringify(r.value)}`;
+  if (a.kind === "rollout_split") return `Semantix ${r.split?.from}% ← ${r.split?.to}%`;
+  if (a.kind === "campaign_draft") return `טיוטה "${r.campaign?.name}"${r.would_reach ? ` · תגיע עכשיו ל-${num(r.would_reach.eligible ?? r.would_reach.total ?? 0)}` : ""}`;
+  if (a.kind === "campaign_schedule") return `${r.campaign?.status === "scheduled" ? "מתוזמן" : r.campaign?.status} ${r.campaign?.send_at ? new Date(r.campaign.send_at).toLocaleString("he-IL") : ""}${r.live === false ? " (מצב בדיקה)" : ""}`;
   return "";
 }
 function ActionsList({ actions, dbName, onChange, empty = "אין פעולות שמחכות לאישור" }) {
@@ -431,6 +525,7 @@ function ActionsList({ actions, dbName, onChange, empty = "אין פעולות �
   if (!actions?.length) return <div className="sb-empty">{empty}</div>;
   const decide = async (a, decision) => {
     if (decision === "approve" && !window.confirm(`לאשר ולבצע עכשיו?\n\n${a.summary}`)) return;
+    if (decision === "undo" && !window.confirm(`לבטל את השינוי?\n\n${a.summary}`)) return;
     setBusy(a.id); setErr(null);
     try {
       const r = await fetch("/api/store-brain/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, id: a.id, decision }) });
@@ -442,14 +537,18 @@ function ActionsList({ actions, dbName, onChange, empty = "אין פעולות �
     <ul className="sb-actions">
       {actions.map((a) => (
         <li key={a.id} className={`sb-action ${a.status}`}>
-          <div className="sb-action-h"><b>{a.summary}</b><span className={`sb-pill ${a.status === "done" ? "good" : a.status === "failed" ? "bad" : a.status === "pending" || a.status === "partial" ? "warn" : "neutral"}`}>{ACTION_STATUS[a.status] || a.status}</span></div>
+          <div className="sb-action-h"><b>{a.summary}</b><span className={`sb-pill ${a.status === "done" ? "good" : a.status === "failed" ? "bad" : a.status === "pending" || a.status === "partial" ? "warn" : "neutral"}`}>{a.mode === "auto" && a.status === "done" ? "בוצע לבד" : ACTION_STATUS[a.status] || a.status}</span></div>
           <p className="sb-action-why">{a.reason}</p>
           {a.expected && <p className="sb-action-why"><span className="sb-muted">צפוי:</span> {a.expected}</p>}
           {a.reach && <p className="sb-action-why sb-muted">{num(a.reach.buyers)} קונים בפרסונה · {num(a.reach.with_email)} עם מייל · {num(a.reach.with_phone)} עם טלפון</p>}
-          {a.status === "done" || a.status === "partial" ? <p className="sb-action-why">{resultLine(a)}</p> : null}
+          {a.status === "done" || a.status === "partial" || a.status === "undone" ? <p className="sb-action-why">{resultLine(a)}</p> : null}
+          {a.outcome && <p className="sb-action-why"><span className="sb-muted">תוצאה:</span> {VERDICT[a.outcome.verdict] || a.outcome.verdict}{a.outcome.after ? ` · הוספות לעגלה ${a.outcome.before?.add_pct ?? "—"}% ← ${a.outcome.after.add_pct}% · לחיצות ${a.outcome.before?.click_pct ?? "—"}% ← ${a.outcome.after.click_pct}% (${num(a.outcome.after.searches)} חיפושים)` : ""}</p>}
+          {a.status === "undone" && <p className="sb-action-why sb-muted">בוטל {a.undone_at ? new Date(a.undone_at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }) : ""}{a.undone_why && a.undone_why !== "user" ? `: ${a.undone_why}` : ""}</p>}
           {a.error && <div className="sb-err">{a.error}</div>}
+          {a.undo_error && <div className="sb-err">הביטול נכשל: {a.undo_error}</div>}
           <div className="sb-action-f">
-            <span className="sb-muted">{new Date(a.created_at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })} · {DESKS.find((x) => x.id === a.proposed_by)?.agent || a.proposed_by}</span>
+            <span className="sb-muted">{new Date(a.created_at).toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" })} · {actorOf(a.proposed_by)}</span>
+            {a.can_undo && <button type="button" className="sb-btn" disabled={busy === a.id} onClick={() => decide(a, "undo")}>{busy === a.id ? <Loader2 size={14} className="sb-spin" /> : <Undo2 size={14} />}ביטול</button>}
             {(a.status === "pending" || a.status === "partial") && <span className="sb-row-flex">
               <button type="button" className="sb-btn" disabled={busy === a.id} onClick={() => decide(a, "reject")}>דחייה</button>
               <button type="button" className="sb-btn sb-btn-primary" disabled={busy === a.id} onClick={() => decide(a, "approve")}>{busy === a.id ? <Loader2 size={14} className="sb-spin" /> : <Check size={14} />}{a.status === "partial" ? "המשך שליחה" : "אישור וביצוע"}</button>
@@ -849,7 +948,7 @@ const VIEWS = {
   home: { label: "מרכז הפיקוד", Icon: Workflow, desk: "home", title: "מרכז הפיקוד", sub: "כל סוכן, למה הוא מחובר ומה מצב הגזרה שלו. כולם מדווחים למתאם." },
   analytics: { label: "אנליטיקות חיפוש", Icon: BarChart3, optimizer: "analytics", title: "אנליטיקות חיפוש", sub: "מה מחפשים, מה ממיר ומה כדאי לבדוק." },
   impact: { label: "אימפקט הקונסיירז׳", Icon: Route, optimizer: "journeys", feature: "journeys", title: "אימפקט הקונסיירז׳", sub: "מסעות של קונים שדיברו עם הצ׳אט, עד ההזמנה." },
-  approvals: { label: "אישורים", Icon: Inbox, desk: "home", title: "אישורים", sub: "פעולות שהסוכנים הציעו: קמפיינים, קהלים ודיוור. שום דבר לא רץ בלי אישור." },
+  approvals: { label: "פעולות", Icon: Inbox, desk: "home", title: "פעולות הסוכנים", sub: "מה הסוכנים שינו לבד, מה מחכה לאישור, וכמה עצמאות יש לכל תחום." },
   campaigns: { label: "קמפיינים", Icon: Megaphone, desk: "campaigns" },
   messaging: { label: "אימייל ו-SMS", Icon: Mail, desk: "messaging" },
   customers: { label: "פרופילי לקוחות", Icon: UserRound, desk: "profiles", optimizer: "profiles", feature: "profiles", title: "פרופילי לקוחות", sub: "כל לקוח מזוהה: חיפושים, שיחות, הזמנות וגלישה באתר." },
