@@ -32,14 +32,29 @@ const PANELS = [
   { id: "profiles", label: "פרופילי לקוחות", icon: Users, when: store => !!store?.profiles },
 ];
 
+// The admin works in the new dashboard (store brain); old links map to its views.
+// ?classic=1 keeps the admin here, to see what store users see.
+const BRAIN_VIEW = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers" };
+function brainUrl(search) {
+  const from = new URLSearchParams(search);
+  const to = new URLSearchParams();
+  const view = BRAIN_VIEW[from.get("panel")];
+  if (view) to.set("view", view);
+  if (from.get("store")) to.set("store", from.get("store"));
+  return `/dashboard/brain${to.toString() ? `?${to}` : ""}`;
+}
+
 export default function ClientDashboardPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const adminToBrain = status === "authenticated" && session?.user?.email?.toLowerCase() === ADMIN_EMAIL
+    && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("classic") !== "1";
   useEffect(() => {
     if (status === "unauthenticated") router.replace("/login");
+    else if (adminToBrain) window.location.replace(brainUrl(window.location.search));
     else if (session?.user?.onboardingComplete === false) router.replace("/onboarding");
-  }, [status, session, router]);
-  if (status !== "authenticated" || session?.user?.onboardingComplete === false) {
+  }, [status, session, router, adminToBrain]);
+  if (status !== "authenticated" || adminToBrain || session?.user?.onboardingComplete === false) {
     return <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-400 text-sm" dir="rtl">טוען…</div>;
   }
   return <OptimizerProvider isAdmin={session.user.email?.toLowerCase() === ADMIN_EMAIL}><ClientDashboard /></OptimizerProvider>;

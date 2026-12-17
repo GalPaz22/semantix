@@ -2394,7 +2394,7 @@ const PANELS = [
   { id: "analytics", label: "אנליטיקות", component: AnalyticsPanel, icon: BarChart3 },
   { id: "store-brain", label: "מוח החנות", component: StoreBrainPanel, icon: Brain, adminOnly: true },
   { id: "agent", label: "סוכן נתונים", component: DataAgentPanel, icon: Sparkles, adminOnly: true },
-  { id: "client-demo", label: "דאשבורד לקוח", icon: LayoutDashboard, external: true, link: "/dashboard/client", adminOnly: true },
+  { id: "client-demo", label: "דאשבורד לקוח", icon: LayoutDashboard, external: true, link: "/dashboard/brain", adminOnly: true },
   { id: "products", label: "מוצרים", component: ProductsPanel, icon: Package },
   { id: "boosts", label: "ניהול בוסטים", component: CategoryBoostsPanel, icon: TrendingUp },
   { id: "pinned-results", label: "תוצאות מקודמות", component: DashboardPinnedResultsPanel, icon: Pin },
