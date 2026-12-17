@@ -97,8 +97,6 @@ function ProductSearch() {
   const [error, setError] = useState("");
 
   const requestBody = {
-    mongodbUri:
-      "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0",
     dbName: "manoVino",
     collectionName: "products",
     query: query,
@@ -129,9 +127,7 @@ function ProductSearch() {
     const fetchInitialProducts = async () => {
       setLoading(true);
       try {
-        const mongodbUri = encodeURIComponent(
-          "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
-        );
+        const mongodbUri = "";
         const dbName = encodeURIComponent("manoVino");
         const collectionName = encodeURIComponent("products");
         const limit = 10;
@@ -304,8 +300,6 @@ function JewelrySearch() {
   const [error, setError] = useState("");
 
   const requestBody = {
-    mongodbUri:
-      "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0",
     dbName: "wineDB",
     context: "jewelry",
     collectionName: "theyDream",
@@ -332,9 +326,7 @@ function JewelrySearch() {
     const fetchInitialProducts = async () => {
       setLoading(true);
       try {
-        const mongodbUri = encodeURIComponent(
-          "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
-        );
+        const mongodbUri = "";
         const dbName = encodeURIComponent("wineDB");
         const collectionName = encodeURIComponent("theyDream");
         const limit = 10;
@@ -467,8 +459,6 @@ function GlassesSearch() {
   const [error, setError] = useState("");
 
   const requestBody = {
-    mongodbUri:
-      "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0",
     dbName: "shopify",
     context: "sunglasses- translate the hebrew word מנומר to tortoise",
     collectionName: "products2",
@@ -481,9 +471,7 @@ function GlassesSearch() {
     const fetchInitialProducts = async () => {
       setLoading(true);
       try {
-        const mongodbUri = encodeURIComponent(
-          "mongodb+srv://galpaz2210:22Galpaz22@cluster0.qiplrsq.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
-        );
+        const mongodbUri = "";
         const dbName = encodeURIComponent("shopify");
         const collectionName = encodeURIComponent("products2");
         const limit = 10;

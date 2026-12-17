@@ -10,70 +10,37 @@ import {
 import { paddle } from '/lib/paddle';
 import crypto from 'crypto';
 
-// Verify Paddle webhook signature
+// Verify Paddle webhook signature (Paddle-Signature: "ts=<unix>;h1=<hex hmac>").
+// Fails closed: a missing/invalid signature or an unset secret rejects the call,
+// otherwise anyone could post a fake "subscription.activated" for any e-mail.
 async function verifyWebhookSignature(request) {
   const rawBody = await request.text();
   const signature = request.headers.get('paddle-signature');
-  
-  if (!signature) {
-    console.warn('No Paddle signature found in webhook request - continuing anyway');
-    return JSON.parse(rawBody);
+  if (!signature) throw new Error('Missing Paddle-Signature');
+
+  const parts = Object.fromEntries(signature.split(';').map((p) => {
+    const i = p.indexOf('=');
+    return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+  }));
+  const timestamp = parts.ts;
+  const hash = parts.h1;
+  if (!timestamp || !hash) throw new Error('Malformed Paddle-Signature');
+
+  const timestampMs = parseInt(timestamp, 10) * 1000;
+  if (!Number.isFinite(timestampMs) || Math.abs(Date.now() - timestampMs) > 5 * 60 * 1000) {
+    throw new Error('Webhook timestamp is too old');
   }
 
-  // For Paddle v2, we don't need to verify the signature in sandbox mode
-  if (process.env.NODE_ENV === 'development') {
-    console.log('[Paddle Webhook] Skipping signature verification in development mode');
-    return JSON.parse(rawBody);
+  const secretKey = process.env.PADDLE_WEBHOOK_SECRET;
+  if (!secretKey) throw new Error('PADDLE_WEBHOOK_SECRET is not set');
+
+  const calculated = crypto.createHmac('sha256', secretKey).update(`${timestamp}:${rawBody}`).digest('hex');
+  const a = Buffer.from(calculated, 'hex');
+  const b = Buffer.from(String(hash), 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new Error('Invalid Paddle signature');
   }
-
-  try {
-    // Parse the ts;h1 format from the signature header
-    const [timestamp, hash] = signature.split(';').reduce((acc, curr) => {
-      const [key, value] = curr.split('=');
-      acc[key] = value;
-      return acc;
-    }, {});
-
-    // Verify the timestamp is within 5 minutes
-    const timestampMs = parseInt(timestamp) * 1000;
-    const now = Date.now();
-    if (Math.abs(now - timestampMs) > 5 * 60 * 1000) {
-      throw new Error('Webhook timestamp is too old');
-    }
-
-    // Create the string to verify
-    const stringToVerify = `${timestamp}:${rawBody}`;
-
-    // Get the secret key
-    const secretKey = process.env.PADDLE_WEBHOOK_SECRET;
-    if (!secretKey) {
-      console.warn('PADDLE_WEBHOOK_SECRET environment variable is not set - continuing without verification');
-      return JSON.parse(rawBody);
-    }
-
-    // Calculate HMAC
-    const hmac = crypto.createHmac('sha256', secretKey);
-    hmac.update(stringToVerify);
-    const calculatedHash = hmac.digest('hex');
-
-    // Compare hashes
-    if (calculatedHash !== hash) {
-      console.warn('Invalid webhook signature, but continuing anyway for testing');
-    } else {
-      console.log('[Paddle Webhook] Signature verified successfully');
-    }
-
-    return JSON.parse(rawBody);
-  } catch (error) {
-    console.error('[Paddle Webhook] Signature verification failed:', error);
-    // Continue anyway for testing purposes
-    try {
-      return JSON.parse(rawBody);
-    } catch (parseError) {
-      console.error('[Paddle Webhook] Failed to parse webhook body:', parseError);
-      throw parseError;
-    }
-  }
+  return JSON.parse(rawBody);
 }
 
 // Enhanced logging for webhook entry point
@@ -95,7 +62,6 @@ export async function POST(request) {
     
     // Get headers for debugging
     const headers = Object.fromEntries(request.headers.entries());
-    console.log(`║ [${requestId}] 📋 Headers:`, headers);
     
     // Get raw body for debugging
     const rawBodyClone = await request.clone().text();
@@ -107,21 +73,10 @@ export async function POST(request) {
       data = await verifyWebhookSignature(requestClone);
       console.log(`║ [${requestId}] ✅ Signature verification completed`);
     } catch (verifyError) {
-      console.error(`║ [${requestId}] ❌ Signature verification failed:`, verifyError);
-      
-      // Try to parse the raw body directly
-      try {
-        data = JSON.parse(rawBodyClone);
-        console.log(`║ [${requestId}] ⚠️ Proceeding with unverified data`);
-      } catch (parseError) {
-        console.error(`║ [${requestId}] ❌ Failed to parse webhook body:`, parseError);
-        return NextResponse.json(
-          { success: false, error: 'Invalid request body' },
-          { status: 400 }
-        );
-      }
+      console.error(`║ [${requestId}] ❌ Signature verification failed:`, verifyError.message);
+      return NextResponse.json({ success: false, error: 'Invalid signature' }, { status: 401 });
     }
-    
+
     console.log(`║ [${requestId}] 📦 Webhook payload:`, JSON.stringify(data, null, 2));
 
     // Get event type from either v1 or v2 format

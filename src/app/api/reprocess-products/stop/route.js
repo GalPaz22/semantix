@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "/lib/require-store-access";
 import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
@@ -11,6 +12,8 @@ export async function POST(request) {
   console.log("STOP API: Received request.");
   try {
     const { dbName } = await request.json();
+    const access = await requireStoreAccess(dbName ?? null);
+    if (access.error) return access.error;
     assertCustomerWorkspaceWritable(dbName);
     if (!dbName) {
       console.log("STOP API: dbName is required.");

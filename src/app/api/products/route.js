@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "/lib/require-store-access";
 import { NextResponse } from 'next/server';
 import clientPromise from '/lib/mongodb';
 
@@ -21,6 +22,8 @@ export async function POST(request) {
     if (!dbName) {
       return NextResponse.json({ error: 'Database name is required' }, { status: 400 });
     }
+    const access = await requireStoreAccess(dbName);
+    if (access.error) return access.error;
 
     const client = await clientPromise;
     const db = client.db(dbName);

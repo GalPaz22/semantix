@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "/lib/require-store-access";
 import puppeteer from 'puppeteer';
 import { GoogleGenAI } from '@google/genai';
 
@@ -155,6 +156,8 @@ Page Information: ${JSON.stringify(pageInfo)}`
   }
 
 export async function GET(request) {
+  const access = await requireStoreAccess();
+  if (access.error) return access.error;
   const { searchParams } = new URL(request.url);
   const url = searchParams.get("url");
   const includeSnapshot = searchParams.get("includeSnapshot") === "true";
@@ -181,6 +184,8 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const access = await requireStoreAccess();
+  if (access.error) return access.error;
   let body;
   try {
     body = await request.json();

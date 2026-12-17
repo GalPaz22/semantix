@@ -5,6 +5,7 @@
  * Usage: POST /api/debug/product-schema
  * Body: { dbName: "..." }
  */
+import { requireStoreAccess } from "/lib/require-store-access";
 import { NextResponse } from "next/server";
 import clientPromise from "/lib/mongodb";
 import { GraphQLClient, gql } from "graphql-request";
@@ -16,6 +17,8 @@ export async function POST(request) {
     if (!dbName) {
       return NextResponse.json({ error: "dbName is required" }, { status: 400 });
     }
+    const access = await requireStoreAccess(dbName, { adminOnly: true });
+    if (access.error) return access.error;
 
     // Get user credentials from DB
     const mongoClient = await clientPromise;

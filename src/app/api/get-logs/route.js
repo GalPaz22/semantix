@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "/lib/require-store-access";
 import { NextResponse } from "next/server";
 import clientPromise from "/lib/mongodb.js";
 
@@ -6,6 +7,8 @@ export async function GET(req) {
   if (!dbName) {
     return NextResponse.json({ error: "missing dbName" }, { status: 400 });
   }
+  const access = await requireStoreAccess(dbName);
+  if (access.error) return access.error;
 
   try {
     const client = await clientPromise;

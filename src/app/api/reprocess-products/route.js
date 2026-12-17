@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "/lib/require-store-access";
 import { NextResponse } from "next/server";
 import clientPromise from "../../../../lib/mongodb.js";
 import { assertCustomerWorkspaceWritable } from '/lib/customer-dashboard-access';
@@ -34,6 +35,8 @@ export async function POST(request) {
       incrementalColors
     } = await request.json();
     assertCustomerWorkspaceWritable(dbNameFromRequest);
+    const access = await requireStoreAccess(dbNameFromRequest ?? null);
+    if (access.error) return access.error;
 
     // Map the new parameter to the existing one
     const filterMissingSoftCategories = onlyWithoutSoftCategories || missingSoftCategoryOnly || false;
