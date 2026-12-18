@@ -865,16 +865,24 @@ function CopyBtn({ text }) {
 function McpPanel({ dbName, onClose }) {
   const [tokens, setTokens] = useState([]); const [fresh, setFresh] = useState(null);
   const [label, setLabel] = useState("Claude"); const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
+  // Admin only: one token for several stores (one connector for all of them), and read-only unless write is ticked.
+  const [stores, setStores] = useState(dbName || ""); const [write, setWrite] = useState(false);
+  useEffect(() => { setStores(dbName || ""); }, [dbName]);
   const q = dbName ? `?dbName=${encodeURIComponent(dbName)}` : "";
   const origin = typeof window !== "undefined" ? window.location.origin : "https://www.semantix.co.il";
   const load = async () => { const r = await fetch(`/api/store-brain/tokens${q}`); const j = await r.json(); if (r.ok) setTokens(j.tokens || []); else setError(j.error); };
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName]);
-  const create = async () => { setBusy(true); setError(null); const r = await fetch("/api/store-brain/tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, label }) }); const j = await r.json(); setBusy(false); if (!r.ok) return setError(j.error); setFresh(j); load(); };
+  const create = async () => {
+    setBusy(true); setError(null);
+    const list = stores.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+    const payload = { dbName, label, scope: write ? "write" : "read", ...(dbName !== undefined && list.length > 1 ? { dbNames: list } : {}) };
+    const r = await fetch("/api/store-brain/tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); const j = await r.json(); setBusy(false); if (!r.ok) return setError(j.error); setFresh(j); load(); };
   const revoke = async (id) => { if (!window.confirm("לבטל את הטוקן? כל לקוח MCP שמשתמש בו יפסיק לעבוד.")) return; await fetch("/api/store-brain/tokens", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dbName, id }) }); load(); };
   const url = `${origin}/api/mcp`;
+  const serverName = fresh && (fresh.dbNames?.length > 1 ? "semantix" : `semantix-${fresh.dbName}`);
   const configs = fresh && [
-    { t: "Claude Code", x: `claude mcp add --transport http semantix-${fresh.dbName} ${url} --header "Authorization: Bearer ${fresh.token}"` },
-    { t: "קובץ הגדרות MCP", x: JSON.stringify({ mcpServers: { [`semantix-${fresh.dbName}`]: { type: "http", url, headers: { Authorization: `Bearer ${fresh.token}` } } } }, null, 2) },
+    { t: "Claude Code", x: `claude mcp add --transport http ${serverName} ${url} --header "Authorization: Bearer ${fresh.token}"` },
+    { t: "קובץ הגדרות MCP", x: JSON.stringify({ mcpServers: { [serverName]: { type: "http", url, headers: { Authorization: `Bearer ${fresh.token}` } } } }, null, 2) },
     { t: "מחבר מותאם ב-Claude (כתובת עם הטוקן)", x: `${url}/${fresh.token}` },
   ];
   return (<>
@@ -882,13 +890,15 @@ function McpPanel({ dbName, onClose }) {
     <aside className="sb-panel" role="dialog" aria-modal="true" aria-label="ייצוא MCP">
       <div className="sb-panel-h"><span className="sb-agent-ico"><KeyRound size={18} /></span><div><b>ייצוא MCP</b><span>כל הסוכנים בתוך Claude או כל לקוח MCP</span></div><button type="button" className="sb-close" onClick={onClose} aria-label="סגירה"><X size={18} /></button></div>
       <div className="sb-panel-body">
-        <p className="sb-muted" style={{ marginTop: 0 }}>19 כלים וסקילים מוכנים, בלי פרטים אישיים של קונים. הכלי היחיד שכותב הוא הצעת פעולה, שמחכה לאישור כאן. שומרים על הטוקן כמו על סיסמה.</p>
+        <p className="sb-muted" style={{ marginTop: 0 }}>כל כלי הנתונים, הסוכנים עצמם (ask_agent) והסקילים, בלי פרטים אישיים של קונים. טוקן לקריאה בלבד לא יכול לשנות כלום בחנות. טוקן עם כתיבה פועל לפי העצמאות של כל חנות. שומרים על הטוקן כמו על סיסמה.</p>
         <div className="sb-row-flex"><input className="sb-input" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="שם הטוקן" placeholder="שם לטוקן" /><button type="button" className="sb-btn sb-btn-primary" onClick={create} disabled={busy}>יצירת טוקן</button></div>
+        {dbName !== undefined && <div style={{ marginTop: 10 }}><span className="sb-muted" style={{ fontSize: 12 }}>חנויות בטוקן (כמה מופרדות בפסיק = מחבר אחד לכולן)</span><input className="sb-input" dir="ltr" value={stores} onChange={(e) => setStores(e.target.value)} aria-label="חנויות בטוקן" placeholder="manoVino, garmin" /></div>}
+        <label className="sb-row-flex" style={{ marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} />לאפשר פעולות שמשנות את החנות (כתיבה)</label>
         {error && <div className="sb-err">{error}</div>}
         {fresh && <div className="sb-fresh"><div style={{ fontWeight: 500, marginBottom: 8 }}>הטוקן מוצג פעם אחת בלבד. העתיקו אותו עכשיו.</div>
           {configs.map((c) => <div key={c.t}><div className="sb-row-flex" style={{ justifyContent: "space-between" }}><span className="sb-muted" style={{ fontSize: 12 }}>{c.t}</span><CopyBtn text={c.x} /></div><pre className="sb-pre">{c.x}</pre></div>)}</div>}
         <h3 className="sb-card-title" style={{ marginTop: 22 }}>טוקנים פעילים</h3>
-        <Rows rows={tokens} empty="אין טוקנים פעילים" label={(t) => <>{t.label} <span className="sb-muted sb-num">{ltr(`…${t.hint}`)}</span></>}
+        <Rows rows={tokens} empty="אין טוקנים פעילים" label={(t) => <>{t.label} <span className="sb-muted sb-num">{ltr(`…${t.hint}`)}</span> <span className="sb-muted" style={{ fontSize: 12 }}>{t.scope === "read" ? "קריאה" : "כתיבה"}{t.stores?.length > 1 ? ` · ${t.stores.length} חנויות` : ""}</span></>}
           value={(t) => <span className="sb-row-flex">{t.last_used_at ? `${new Date(t.last_used_at).toLocaleDateString("he-IL")} · ${t.calls} קריאות` : "לא בשימוש"}<button type="button" onClick={() => revoke(t.id)} aria-label="ביטול טוקן" style={{ color: "var(--bad)" }}><Trash2 size={14} /></button></span>} />
       </div>
     </aside>

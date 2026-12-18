@@ -167,10 +167,10 @@ test('propose_action: needs a connection, a reason and the fields of its kind', 
   assert.match(inserted[0].summary, /Prospecting/);
 });
 
-test('MCP marks act, propose_action and undo_action as the writing tools; desks know the new tools', async () => {
+test('MCP marks act, propose_action, undo_action and (on a write connection) ask_agent as the writing tools; desks know the new tools', async () => {
   const { body } = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { dbName: 's' });
   const writing = body.result.tools.filter((t) => t.annotations.readOnlyHint === false).map((t) => t.name);
-  assert.deepEqual(writing, ['act', 'propose_action', 'undo_action']);
+  assert.deepEqual(writing, ['act', 'propose_action', 'undo_action', 'ask_agent']);
   assert.ok(body.result.tools.every((t) => !('write' in t)));
   const names = new Set(TOOL_LIST.map((t) => t.name));
   for (const d of DESKS) for (const t of d.tools) assert.ok(names.has(t), `${d.id} uses unknown tool ${t}`);

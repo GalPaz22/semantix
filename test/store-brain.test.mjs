@@ -19,6 +19,7 @@ function fakeDb(seed = {}) {
       return false;
     }
     if (v === null) return doc[k] == null;
+    if (Array.isArray(doc[k])) return doc[k].map(String).includes(String(v));
     return String(doc[k]) === String(v);
   });
   return {
@@ -59,13 +60,13 @@ test('notifications get 202 with no body; batches answer only the requests', asy
   assert.equal(batch.body[0].id, 7);
 });
 
-test('tools/list shows every layer as a read-only tool with a schema (only act, propose_action and undo_action write)', async () => {
+test('tools/list shows every layer as a read-only tool with a schema (only act, propose_action, undo_action and ask_agent with actions write)', async () => {
   const { body } = await handleMcpRequest(call('tools/list'), {});
   const names = body.result.tools.map((t) => t.name);
   for (const layer of ['store_snapshot', 'traffic', 'search', 'concierge', 'cart', 'orders', 'categories', 'catalog', 'shopper_journey']) assert.ok(names.includes(layer), layer);
   for (const t of body.result.tools) {
     assert.equal(t.inputSchema.type, 'object');
-    assert.equal(t.annotations.readOnlyHint, !['act', 'propose_action', 'undo_action'].includes(t.name));
+    assert.equal(t.annotations.readOnlyHint, !['act', 'propose_action', 'undo_action', 'ask_agent'].includes(t.name));
   }
 });
 
