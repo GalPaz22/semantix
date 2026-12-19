@@ -9,7 +9,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
-  Workflow, Inbox, UserRound, Footprints, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
+  Workflow, Inbox, UserRound, Server, Footprints, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import { OptimizerProvider } from "../client-demo/OptimizerContext";
@@ -34,7 +34,7 @@ const ltr = (s) => `⁦${s}⁩`;
 const range = (r, fallback) => (r && r.low !== r.high ? ltr(`${num(r.low)}–${num(r.high)}`) : num(fallback));
 const dm = (day) => day.slice(5).split("-").reverse().join(".");
 
-const ICON = { home: Workflow, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, messaging: Mail, merch: Package, data: ShieldCheck };
+const ICON = { home: Workflow, journey: Route, profiles: Users, cart: ShoppingCart, search: Search, concierge: MessageCircle, campaigns: Megaphone, messaging: Mail, merch: Package, data: ShieldCheck, ops: Server };
 const TONE = { good: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "לבדיקה", Icon: AlertTriangle }, bad: { label: "דורש טיפול", Icon: XCircle }, neutral: { label: "אין נתונים", Icon: MinusCircle } };
 const STATUS = { ok: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "חלקי", Icon: AlertTriangle }, bad: { label: "בעייתי", Icon: XCircle }, missing: { label: "לא נאסף", Icon: MinusCircle } };
 const TOOL_LABEL = {
@@ -332,6 +332,7 @@ function AutonomyPanel({ dbName }) {
       <div className="sb-auto-top">
         <button type="button" className={`sb-btn${p.paused ? " sb-btn-primary" : ""}`} disabled={saving} onClick={() => save({ paused: !p.paused })}>{p.paused ? <><Play size={14} />הפעלת הסוכנים</> : <><PauseCircle size={14} />השהיית כל הסוכנים</>}</button>
         <label className="sb-auto-check"><input type="checkbox" checked={!!p.patrol} disabled={saving} onChange={(e) => save({ patrol: e.target.checked })} />סיור יומי: כל סוכן בודק את התחום שלו ומתקן בלי שישאלו אותו</label>
+        {d.platform && <label className="sb-auto-check"><input type="checkbox" checked={!!d.platform.patrol} disabled={saving} onChange={(e) => save({ platform: { patrol: e.target.checked } })} />סיור תשתית (כל החנויות): סוכן התשתית בודק שרתים ו-CDN כל 6 שעות</label>}
         <label className="sb-auto-num">שינויים לבד ביממה <input type="number" min={0} max={100} defaultValue={p.daily_limit} disabled={saving} onBlur={(e) => Number(e.target.value) !== p.daily_limit && save({ daily_limit: Number(e.target.value) })} /></label>
       </div>
       <ul className="sb-auto-list">
@@ -353,7 +354,7 @@ function AutonomyPanel({ dbName }) {
   );
 }
 
-const PATROL_DESKS = ["search", "merch", "cart", "data", "campaigns", "messaging"];
+const PATROL_DESKS = ["search", "merch", "cart", "data", "campaigns", "messaging", "ops"];
 function PatrolPanel({ dbName, onChange }) {
   const [list, setList] = useState(null); const [busy, setBusy] = useState(null); const [err, setErr] = useState(null);
   const q = dbName ? `?dbName=${encodeURIComponent(dbName)}` : "";
@@ -1015,6 +1016,7 @@ const VIEWS = {
   concierge: { label: "צ'אטבוט", Icon: MessageCircle, desk: "concierge" },
   merch: { label: "מוצרים וקטגוריות", Icon: Package, desk: "merch" },
   data: { label: "אמינות נתונים", Icon: ShieldCheck, desk: "data" },
+  ops: { label: "תשתית", Icon: Server, desk: "ops" },
   "m-suggestions": { label: "הצעות לשיפור", Icon: Lightbulb, optimizer: "suggestions", title: "הצעות לשיפור", sub: "הצעות שבועיות לשיפור החיפוש והמכירות." },
   "m-promos": { label: "קידומים פעילים", Icon: Zap, optimizer: "campaigns", title: "קידומים פעילים", sub: "מוצרים וקטגוריות שמקודמים עכשיו בתוצאות." },
   "m-demo": { label: "דמו חיפוש", Icon: MonitorPlay, optimizer: "search-demo", title: "דמו חיפוש", sub: "לנסות חיפושים כמו קונה באתר." },
@@ -1026,7 +1028,7 @@ const NAV = [
   { items: ["home", "approvals", "analytics"] },
   { group: "שיווק", items: ["campaigns", "messaging"] },
   { group: "לקוחות", items: ["customers", "profiles", "pages", "impact"] },
-  { group: "סוכנים", items: ["journey", "cart", "search", "concierge", "merch", "data"] },
+  { group: "סוכנים", items: ["journey", "cart", "search", "concierge", "merch", "data", "ops"] },
   { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-demo", "m-results", "m-products", "m-chatbot"] },
 ];
 // Client-dashboard panel ids (their onNavigate) → views here.

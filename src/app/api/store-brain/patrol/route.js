@@ -9,6 +9,7 @@ import { authOptions } from '../../auth/[...nextauth]/route';
 import clientPromise from '/lib/mongodb.js';
 import { resolveBrainStore } from '/lib/store-brain/access';
 import { patrolTick, runPatrolDesk, housekeeping, listPatrols, PATROL_DESKS } from '/lib/store-brain/patrol';
+import { PLATFORM } from '/lib/store-brain/action-kinds';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -41,6 +42,8 @@ export async function POST(request) {
   if (!store.isAdmin) return Response.json({ error: 'Admin only' }, { status: 403 });
   if (body.desk === '_housekeeping') return Response.json({ dbName: store.dbName, housekeeping: await housekeeping(store.client.db(store.dbName), store.usersDb, store.dbName) });
   if (!PATROL_DESKS.includes(body.desk)) return Response.json({ error: `desk must be one of ${PATROL_DESKS.join(', ')}` }, { status: 400 });
-  const report = await runPatrolDesk({ client: store.client, dbName: store.dbName, deskId: body.desk, by: 'patrol-now' });
+  // The infra desk is shared by every store: its round runs on the platform ledger.
+  const dbName = body.desk === 'ops' ? PLATFORM : store.dbName;
+  const report = await runPatrolDesk({ client: store.client, dbName, deskId: body.desk, by: 'patrol-now' });
   return Response.json({ dbName: store.dbName, report });
 }

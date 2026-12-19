@@ -33,7 +33,7 @@ export async function POST(request) {
       try {
         send({ type: 'tool', name: 'store_snapshot', args: { days: 7 } });
         const snapshot = await cached(`${store.dbName}:store_snapshot:7`, () => runStoreTool(db, 'store_snapshot', { days: 7 }));
-        for await (const event of runDesk({ db, deskId: typeof body.desk === 'string' ? body.desk : 'home', dbName: store.dbName, snapshot, messages: history, usersDb: store.usersDb })) send(event);
+        for await (const event of runDesk({ db, deskId: typeof body.desk === 'string' ? body.desk : 'home', dbName: store.dbName, snapshot, messages: history, usersDb: store.usersDb, platformOk: store.isAdmin === true })) send(event);
       } catch (err) {
         console.error('[store-brain agent]', err);
         send({ type: 'error', message: err.message });

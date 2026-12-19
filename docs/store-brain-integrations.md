@@ -105,3 +105,22 @@
 - Meta Graph API `v26.0`: `/act_{id}/insights` (level campaign/adset, time_range), `/act_{id}/campaigns|adsets`, `POST /{id}` (`status`, `daily_budget` ביחידות המשנה של המטבע), `/act_{id}/customaudiences` + `/{audience}/users` (schema `EMAIL`,`PHONE`, session).
 - Flashy (`https://api.flashy.app`, כותרת `x-api-key`): `/reports/emails`, `/reports/sms`, `/reports/automations` (עד 31 יום), `POST /event` (`CustomEvent`), `POST /messages/sms`, `POST /messages/email`, `/account`.
 - בדיקות: `node --test test/store-brain-connectors.test.mjs`.
+
+## 9. תשתית, קטלוג ומטמון: הסוכנים פועלים לבד (19.12)
+
+תחומים חדשים בעצמאות (ברירת מחדל: לבד):
+- **איכות הקטלוג** (לכל חנות): `catalog_field` משנה category / softCategory / type / hidden בעד 30 מוצרים. כל ערך קודם נשמר, וביטול מחזיר אותו רק אם אף אחד לא שינה מאז. סוכן הנתונים מקבל את `catalog_issues`.
+- **מטמון ה-CDN** (לכל חנות): `cdn_purge` מנקה את `store-config:<apiKey>` ב-Redis עם מפתח החנות. כל שינוי ב-siteConfig מנקה אותו לבד.
+- **שרתים ו-CDN (כל החנויות)**: `render_deploy` / `render_restart` / `render_rollback` / `render_job` ו-`cdn_rollback`. יש מדיניות אחת (`users.store_brain_autonomy` עם `_id: '__platform__'`) ויומן אחד (`users.store_brain_actions` עם שדה `store`). רק האדמין והסיור יכולים להריץ אותם, אף פעם לא משתמש של חנות ולא MCP. "סוכן התשתית" (`ops`) עושה סיור כל 6 שעות כשסיור התשתית דולק.
+
+החזרה האוטומטית: כל טיק של הסיור (כל 10 דקות) בודק פריסות שהסוכנים התחילו. פריסה שנכשלת לא עולה (Render משאיר את הקודמת). פריסה שעלתה ונכשלה פעמיים בבדיקת `/health` חוזרת לפריסה הקודמת. בדיקת בריאות שעוברת 10 דקות = תקין. בשירות שלא היה בריא לפני הפריסה לא חוזרים לאחור בגלל בריאות.
+
+משתני סביבה ב-Vercel:
+| משתנה | למה |
+|---|---|
+| `BRAIN_PATROL_SECRET` (+ אותו ערך כסוד ב-GitHub) | הסיור רץ |
+| `RENDER_API_KEY` | פריסה, הפעלה מחדש, חזרה לאחור, משימות |
+| `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) + `CLOUDFLARE_ACCOUNT_ID` | חזרה לגרסה של worker |
+| `CDN_WORKERS` (לא חובה) | רשימת ה-workers שמותר לגעת בהם |
+| `RENDER_SERVICES` / `RENDER_JOBS` (לא חובה, JSON) | במקום רשימת השירותים שבקוד (`lib/store-brain/act/render.js`) |
+| `SEMANTIX_ADMIN_TOKEN` | דיוור |

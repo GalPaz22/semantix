@@ -25,7 +25,7 @@ export async function POST(request) {
   try {
     const action = body.decision === 'approve' ? await approveAction(db, store.usersDb, store.dbName, body.id, store.email)
       : body.decision === 'undo' ? await undoAction(db, store.usersDb, store.dbName, body.id, { by: store.email, why: 'user' })
-        : await rejectAction(db, body.id, store.email);
+        : await rejectAction(db, body.id, store.email, store.usersDb);
     forget(`${store.dbName}:meta:`); forget(`${store.dbName}:meta_ads:`);
     return Response.json({ dbName: store.dbName, action });
   } catch (err) {
