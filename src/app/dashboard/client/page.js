@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users, Route } from "lucide-react";
+import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users, Route, Footprints } from "lucide-react";
 import ClientAnalyticsPanel from "../../components/client-demo/ClientAnalyticsPanel";
 import CarmellaPanel from "../../components/client-demo/CarmellaPanel";
 import TakeoverAnalyticsPanel from "../../components/client-demo/TakeoverAnalyticsPanel";
@@ -15,6 +15,7 @@ import ResultsPanel from "../../components/client-demo/ResultsPanel";
 import ClientProductsPanel from "../../components/client-demo/ClientProductsPanel";
 import CustomerJourneysPanel from "../../components/client-demo/CustomerJourneysPanel";
 import ProfilesPanel from "../../components/client-demo/ProfilesPanel";
+import PagesPanel from "../../components/client-demo/PagesPanel";
 import { OptimizerProvider, useOptimizer } from "../../components/client-demo/OptimizerContext";
 
 // Client dashboard backed by the authenticated, store-scoped optimizer API.
@@ -30,11 +31,13 @@ const PANELS = [
   { id: "agent", label: "צ׳אטבוט", icon: MessageSquare },
   // Only for stores whose dashboard has customer profiles (dashboard.store.profiles).
   { id: "profiles", label: "פרופילי לקוחות", icon: Users, when: store => !!store?.profiles },
+  // Stores that send page views (dashboard.store.pages).
+  { id: "pages", label: "דפים ומסעות", icon: Footprints, when: store => !!store?.pages },
 ];
 
 // The admin works in the new dashboard (store brain); old links map to its views.
 // ?classic=1 keeps the admin here, to see what store users see.
-const BRAIN_VIEW = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers" };
+const BRAIN_VIEW = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers", pages: "pages" };
 function brainUrl(search) {
   const from = new URLSearchParams(search);
   const to = new URLSearchParams();
@@ -229,6 +232,7 @@ function ClientDashboard() {
             {!chatbotLocked && <div className={active === "agent" ? "" : "hidden"}><ClientChatbotPanel request={agentRequest} onNavigate={select} visible={active === "agent"} /></div>}
             {store?.journeys && <div className={active === "journeys" ? "" : "hidden"}><CustomerJourneysPanel visible={active === "journeys"} incoming={journeyRequest} /></div>}
             {store?.profiles && <div className={active === "profiles" ? "" : "hidden"}><ProfilesPanel visible={active === "profiles"} /></div>}
+            {store?.pages && <div className={active === "pages" ? "" : "hidden"}><PagesPanel visible={active === "pages"} /></div>}
           </>}
         </main>
       </div>

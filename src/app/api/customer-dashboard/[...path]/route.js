@@ -18,6 +18,7 @@ import { getDashboardJourneys } from '/lib/dashboard-journeys';
 import { getSearchRecoverySnapshot } from '/lib/dashboard-search-recovery';
 import { getDashboardProfiles, profilesEnabled } from '/lib/dashboard-profiles';
 import { getProfileJourney } from '/lib/dashboard-profile-journey';
+import { pagesLayer, pagesEnabled } from '/lib/store-brain/pages';
 import { publishSavedSearchRules } from '/lib/search-rule-publication';
 import { customerDashboardAccess, customerDashboardOperationAllowed, ANALYTICS_ONLY_MESSAGE, CHATBOT_LOCKED_MESSAGE } from '/lib/customer-dashboard-access';
 import { readFrozenTakeoverAnalytics, hasFrozenTakeover } from '/lib/takeover-dashboard-snapshot';
@@ -76,6 +77,14 @@ async function handle(request, { params }) {
     if (path === 'dashboard/journeys') {
       const options = Object.fromEntries(['range', 'view', 'shown', 'page', 'conversation'].filter(key => incoming.searchParams.has(key)).map(key => [key, incoming.searchParams.get(key)]));
       const data = await getDashboardJourneys(client, user.dbName, options);
+      return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
+    }
+    // Pages and popular page journeys (browsing beacon), read from the authenticated store DB only.
+    if (path === 'dashboard/pages') {
+      if (!pagesEnabled(user.dbName)) return fail('צפיות בדפים אינן זמינות לחנות הזו', 404);
+      const days = Number(incoming.searchParams.get('days') || 7);
+      if (![7, 30, 90].includes(days)) return fail('טווח לא תקין', 400);
+      const data = await pagesLayer(client.db(user.dbName), { days });
       return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
     }
     const siblings = await users.find({ dbName: user.dbName }).project({ apiKey: 1 }).toArray();
@@ -176,6 +185,7 @@ async function handle(request, { params }) {
     if (path === 'dashboard' && response.ok && data.store) {
       data.store.profiles = profilesEnabled(user.dbName);
       data.store.journeys = user.dbName === 'garmin';
+      data.store.pages = pagesEnabled(user.dbName);
       data.access = access;
       data.defaultDays = ['shipi', 'yashas-wood'].includes(user.dbName) ? 7 : 30;
     }

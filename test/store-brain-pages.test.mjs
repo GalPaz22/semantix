@@ -65,3 +65,11 @@ test('pages tool is registered and the journey desk has a pages screen', () => {
   assert.deepEqual(deskById('journey').screens.pages, ['pages']);
   assert.ok(deskById('journey').tools.includes('pages'));
 });
+
+test('client dashboard: pages route allowed, pages on for beacon stores only', async () => {
+  const { optimizerRouteAllowed } = await import('../lib/optimizer-access.js');
+  const { pagesEnabled } = await import('../lib/store-brain/pages.js');
+  assert.equal(optimizerRouteAllowed('GET', 'dashboard/pages'), true);
+  assert.equal(optimizerRouteAllowed('POST', 'dashboard/pages'), false);
+  assert.ok(pagesEnabled('shipi') && pagesEnabled('garmin') && !pagesEnabled('steimatzky'));
+});

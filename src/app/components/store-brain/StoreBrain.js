@@ -1030,7 +1030,7 @@ const NAV = [
   { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-demo", "m-results", "m-products", "m-chatbot"] },
 ];
 // Client-dashboard panel ids (their onNavigate) → views here.
-export const FROM_PANEL = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers" };
+export const FROM_PANEL = { analytics: "analytics", journeys: "impact", suggestions: "m-suggestions", campaigns: "m-promos", plans: "m-promos", "search-demo": "m-demo", results: "m-results", products: "m-products", agent: "m-chatbot", profiles: "customers", pages: "pages" };
 // Stores running a search experiment: the client dashboard showed them analytics only, and so does this.
 const ANALYTICS_ONLY_NAV = [{ items: ["analytics"] }];
 
