@@ -17,7 +17,9 @@ export async function GET(request) {
   const days = Math.min(365, Math.max(1, Number(url.searchParams.get('days')) || 7));
   try {
     const db = store.client.db(store.dbName);
-    const data = await loadScreen(db, store.dbName, desk, days, { usersDb: store.usersDb, by: store.email });
+    const screen = url.searchParams.get('screen');
+    const tools = screen && desk.screens?.[screen];
+    const data = await loadScreen(db, store.dbName, tools ? { ...desk, screen: tools } : desk, days, { usersDb: store.usersDb, by: store.email });
     return Response.json({ dbName: store.dbName, desk: desk.id, days, data });
   } catch (err) {
     console.error('[store-brain desk]', err);

@@ -9,7 +9,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
-  Workflow, Inbox, UserRound, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
+  Workflow, Inbox, UserRound, Footprints, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import { OptimizerProvider } from "../client-demo/OptimizerContext";
@@ -450,6 +450,51 @@ function JourneyPage({ d }) {
   </>);
 }
 
+// ── Pages and popular journeys between pages (browsing beacon) ────────────────
+const secs = (n) => (n == null ? "–" : n >= 60 ? `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, "0")} דק׳` : `${Math.round(n)} שנ׳`);
+export function PagesPage({ d }) {
+  const [tab, setTab] = useState("all");
+  const p = d.pages; if (!p) return null;
+  if (!p.tracked) return <div className="sb-banner"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} /><span>אין עדיין צפיות בדפים לחנות הזאת בתקופה הזו. הן מגיעות מהסקריפט של פרופילי הגלישה בתוסף (שליחה אחת לכל דף שנעזב).</span></div>;
+  const list = tab === "products" ? p.top_products : tab === "categories" ? p.top_categories : p.top_pages;
+  return (<>
+    <Figs items={[
+      { k: "צפיות בדפים", v: num(p.page_views), s: `${num(p.visits)} ביקורים · ${num(p.visitors)} מבקרים` },
+      { k: "דפים לביקור", v: String(p.pages_per_visit), s: `חציון ${num(p.median_pages_per_visit)}` },
+      { k: "ביקור של דף אחד", v: pct(p.bounce_pct), alert: p.bounce_pct >= 60 },
+      { k: "הגיעו לקופה", v: pct(p.visits_reached_checkout_pct), s: `${pct(p.visits_ordered_pct)} הזמינו` },
+    ]} />
+    <Panel title="המסעות הפופולריים" aside="הצעדים הראשונים של כל ביקור, לפי מספר ביקורים" note="כל ביקור לפי סוגי הדפים שעבר בהם, עד 5 צעדים. ביקור נגמר אחרי 30 דקות בלי פעילות; צעדים זהים ברצף מאוחדים (מוצר ×3). ביקורים של דף אחד לא נספרים כאן (הם ב'ביקור של דף אחד' למעלה). מסלול שנגמר בהזמנה אינו הוכחה שהדפים גרמו לה.">
+      <div className="sb-table-wrap">
+        <table className="sb-table">
+          <thead><tr><th>מסלול</th><th>ביקורים</th><th>מכלל הביקורים</th><th>זמן בביקור</th></tr></thead>
+          <tbody>{(p.top_journeys || []).map((j) => <tr key={j.path}><td className="name" style={{ maxWidth: 620 }} title={j.path}><Path p={j.path} /></td><td><b>{num(j.visits)}</b></td><td>{pct(j.share_pct)}</td><td>{j.avg_minutes < 1 ? `${Math.round(j.avg_minutes * 60)} שנ׳` : `${j.avg_minutes} דק׳`}</td></tr>)}</tbody>
+        </table>
+      </div>
+      {!p.top_journeys?.length && <div className="sb-empty">עוד אין ביקורים של יותר מדף אחד</div>}
+    </Panel>
+    <div className="sb-grid-2">
+      <Panel title="מסעות לפי קטגוריה" aside="אותם מסעות, עם שם הקטגוריה"><Rows rows={p.top_named_journeys} empty="אין ביקורים שעברו בקטגוריה" limit={6} label={(r) => <Path p={r.path} />} value={(r) => <><b>{num(r.visits)}</b>{r.ordered ? ` · ${num(r.ordered)} הזמינו` : ""}</>} bar={(r) => r.visits} /></Panel>
+      <Panel title="מסעות שנגמרו בהזמנה" note="ביקור שמתחיל בדף התודה עצמו (חזרה מדף תשלום חיצוני) לא נספר כאן."><Rows rows={p.ordering_journeys} empty="אין עדיין ביקור שהגיע לדף התודה" limit={6} label={(r) => <Path p={r.path} />} value={(r) => <b>{num(r.orders)}</b>} bar={(r) => r.orders} /></Panel>
+    </div>
+    <Panel title="מעברים בין דפים" aside="מאיזה דף לאיזה דף עוברים הכי הרבה"><Rows rows={p.top_moves} limit={10} label={(r) => <Path p={`${r.from} ← ${r.to}`} />} value={(r) => <b>{num(r.moves)}</b>} bar={(r) => r.moves} /></Panel>
+    <Panel title="הדפים" aside={<span className="sb-seg" role="group" aria-label="סוג דף" style={{ display: "inline-flex" }}>{[["all", "הכול"], ["products", "מוצרים"], ["categories", "קטגוריות"]].map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</span>} note="זמן = זמן צפייה פעיל בממוצע (רק כשהלשונית גלויה והמבקר פעיל). יציאה = הדף האחרון של הביקור. אדום = מעל 70% יציאות מדף שאינו דף תודה.">
+      <div className="sb-table-wrap">
+        <table className="sb-table">
+          <thead><tr><th>דף</th><th>סוג</th><th>צפיות</th><th>מבקרים</th><th>זמן</th><th>גלילה</th><th>כניסות</th><th>יציאות</th><th>ביקורים שהזמינו</th></tr></thead>
+          <tbody>{(list || []).map((r, i) => <tr key={i}><td className="name" title={r.path || r.page}>{r.page}</td><td>{r.type_label}</td><td><b>{num(r.views)}</b></td><td>{num(r.visitors)}</td><td>{secs(r.avg_seconds)}</td><td>{r.avg_scroll_pct == null ? "–" : `${r.avg_scroll_pct}%`}</td><td>{num(r.entries)}</td><td className={r.exit_pct > 70 && r.type !== "thankyou" && r.views >= 5 ? "sb-st-bad" : ""}>{pct(r.exit_pct)}</td><td>{num(r.visits_that_ordered)}</td></tr>)}</tbody>
+        </table>
+      </div>
+      {!list?.length && <div className="sb-empty">אין נתונים</div>}
+    </Panel>
+    <div className="sb-grid-2">
+      <Panel title="דפי כניסה" aside="איפה ביקורים מתחילים"><Rows rows={p.landing_pages} limit={8} label={(r) => `${r.page} · ${r.type_label}`} value={(r) => <><b>{num(r.entries)}</b> · {pct(r.bounce_pct)} עזבו מיד</>} bar={(r) => r.entries} /></Panel>
+      <Panel title="דפי יציאה" aside="איפה ביקורים נגמרים"><Rows rows={p.exit_pages} limit={8} label={(r) => `${r.page} · ${r.type_label}`} value={(r) => <><b>{num(r.exits)}</b> · {pct(r.exit_pct)}</>} bar={(r) => r.exits} hot={(r) => r.exit_pct > 70} /></Panel>
+    </div>
+    <Panel title="סוגי דפים"><Rows rows={p.by_type} label={(r) => r.type_label} value={(r) => <><b>{num(r.views)}</b> · {pct(r.share_pct)} · {secs(r.avg_seconds)}</>} bar={(r) => r.views} /></Panel>
+  </>);
+}
+
 function CartPage({ d }) {
   const c = d.cart; if (!c) return null; const g = c.ghost_carts;
   return (<>
@@ -741,7 +786,7 @@ function ProfilesPage({ d, query, reload }) {
   </>);
 }
 
-const PAGES = { profiles: ProfilesPage, journey: JourneyPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, messaging: MessagingPage, merch: MerchPage, data: DataPage };
+const PAGES = { profiles: ProfilesPage, journey: JourneyPage, pages: PagesPage, cart: CartPage, search: SearchPage, concierge: ConciergePage, campaigns: CampaignsPage, messaging: MessagingPage, merch: MerchPage, data: DataPage };
 
 // ── Chat panel ────────────────────────────────────────────────────────────────
 function inline(text, key) {
@@ -964,6 +1009,7 @@ const VIEWS = {
   customers: { label: "פרופילי לקוחות", Icon: UserRound, desk: "profiles", optimizer: "profiles", feature: "profiles", title: "פרופילי לקוחות", sub: "כל לקוח מזוהה: חיפושים, שיחות, הזמנות וגלישה באתר." },
   profiles: { label: "אווטארים", Icon: Users, desk: "profiles", title: "אווטארים של קהל הלקוחות", sub: "קבוצות קונים לפי מה שקנו ואיך הם קונים, עם פעולה לכל קבוצה." },
   journey: { label: "מסע לקוח", Icon: Route, desk: "journey" },
+  pages: { label: "דפים ומסעות", Icon: Footprints, desk: "journey", screen: "pages", title: "דפים ומסעות באתר", sub: "אילו דפים הכי נצפים, איפה ביקורים מתחילים ונגמרים, ואילו מסלולים בין דפים הכי נפוצים." },
   cart: { label: "עגלות", Icon: ShoppingCart, desk: "cart" },
   search: { label: "חיפוש", Icon: Search, desk: "search" },
   concierge: { label: "צ'אטבוט", Icon: MessageCircle, desk: "concierge" },
@@ -979,7 +1025,7 @@ const VIEWS = {
 const NAV = [
   { items: ["home", "approvals", "analytics"] },
   { group: "שיווק", items: ["campaigns", "messaging"] },
-  { group: "לקוחות", items: ["customers", "profiles", "impact"] },
+  { group: "לקוחות", items: ["customers", "profiles", "pages", "impact"] },
   { group: "סוכנים", items: ["journey", "cart", "search", "concierge", "merch", "data"] },
   { group: "ניהול החנות", items: ["m-suggestions", "m-promos", "m-demo", "m-results", "m-products", "m-chatbot"] },
 ];
@@ -1083,17 +1129,17 @@ export default function StoreBrain({ session, embedded = false }) {
   }
   useEffect(() => { setHome(null); setPages({}); setConvos({}); loadHome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days, isAdmin, brainReady]);
 
-  const pageKey = `${dbName}:${days}:${deskId}`;
+  const pageKey = `${dbName}:${days}:${deskId}:${meta.screen || ""}`;
   useEffect(() => {
     if (!brainReady || !deskId || pages[pageKey]) return;
     setPages((s) => ({ ...s, [pageKey]: { loading: true } }));
-    fetch(`/api/store-brain/desk?${params({ desk: deskId })}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setPages((s) => ({ ...s, [pageKey]: { data: j.data } })); })
+    fetch(`/api/store-brain/desk?${params(meta.screen ? { desk: deskId, screen: meta.screen } : { desk: deskId })}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setPages((s) => ({ ...s, [pageKey]: { data: j.data } })); })
       .catch((e) => setPages((s) => ({ ...s, [pageKey]: { error: e.message } })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageKey, brainReady]);
 
   const page = pages[pageKey];
-  const Page = deskId && PAGES[deskId];
+  const Page = deskId && PAGES[meta.screen || deskId];
   const chatDesk = chat && DESKS.find((d) => d.id === chat);
   const convo = (chat && convos[chat]) || { messages: [], busy: false };
   const setConvo = (id) => (fn) => setConvos((c) => ({ ...c, [id]: fn(c[id] || { messages: [], busy: false }) }));
