@@ -124,3 +124,20 @@
 | `CDN_WORKERS` (לא חובה) | רשימת ה-workers שמותר לגעת בהם |
 | `RENDER_SERVICES` / `RENDER_JOBS` (לא חובה, JSON) | במקום רשימת השירותים שבקוד (`lib/store-brain/act/render.js`) |
 | `SEMANTIX_ADMIN_TOKEN` | דיוור |
+
+## 10. עדכון תוספים מרחוק (19.12)
+
+כל תוסף WordPress שלנו מכיל את `semantix-updater.php`, שנמצא ב-tenant-studio תחת `plugin-updater/`. כל 10 דקות, או מיד כשהמוח שולח ping ל-`/wp-json/semantix-updater/v1/check`, האתר שואל את `/api/plugins/update` איזו גרסה החנות צריכה להריץ. אם הגרסה שונה, האתר:
+1. מוריד את ה-zip עם הטוקן של החנות ובודק sha256.
+2. מעתיק את תיקיית התוסף הצידה ומתקין מעליה. גם הורדת גרסה עובדת.
+3. טוען את דף הבית ושולח ping דרך admin-ajax. הקוד החדש חייב לענות `semantix-ok` עם הגרסה החדשה.
+4. אם בדיקה נכשלה, מחזיר את התיקייה הישנה. בכל מקרה מדווח איך זה נגמר.
+
+בצד המוח: `plugin_release` (תחום התשתית, לבד) מפנה את החנות לגרסה. כל טיק של הסיור עוקב: אם האתר נכשל, הערוץ חוזר לגרסה הקודמת. אם דף הבית מחזיר 5xx פעמיים אחרי ההתקנה, הערוץ חוזר אחורה והאתר מוריד את הגרסה בעצמו. 403 של תוסף אבטחה לא נחשב לשבירה. הכלי `plugin_status` מוצג רק לאדמין ולסיור.
+
+שחרור גרסה (ב-tenant-studio):
+```
+node scripts/build-updater-plugin.mjs --src <plugin folder> --store <dbName> --version <new>
+BRAIN_PATROL_SECRET=… node scripts/publish-plugin.mjs --zip exports/plugin-channel/<store>/<slug>-<ver>.zip --store <dbName> [--release]
+```
+הטוקנים נשמרים ב-`data/plugin-tokens.json`, שלא נכנס ל-git. ה-zip-ים ב-`exports/plugin-channel/`, גם הם לא ב-git, כי כל אחד מכיל טוקן. באתר אפשר לכבות את העדכון עם `define('SEMANTIX_UPDATES_OFF', true)`.
