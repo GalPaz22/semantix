@@ -19,4 +19,4 @@ jobs:
           SECRET: ${{ secrets.BRAIN_PATROL_SECRET }}
         run: |
           if [ -z "$SECRET" ]; then echo "BRAIN_PATROL_SECRET is not set"; exit 0; fi
-          curl -sS --max-time 70 -X POST -H "X-Brain-Patrol: $SECRET" https://www.semantix-ai.com/api/store-brain/patrol | head -c 2000
+          curl -sS --max-time 70 -X POST -H "X-Brain-Patrol: $SECRET" https://www.semantix.co.il/api/store-brain/patrol | head -c 2000
