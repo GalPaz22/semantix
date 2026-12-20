@@ -270,6 +270,11 @@ function CommandMap({ home, days, open, ask, askCore, working, coreBusy, goAppro
             <div><span className="cm-lbl">הזמנה ממוצעת</span><b className="sb-num">{money(k.avg_order_value)}</b></div>
             <div><span className="cm-lbl">מבקרים ביום</span><b className="sb-num">{range(k.avg_daily_visitors_range, k.avg_daily_visitors)}</b></div>
           </div>
+          {k.customers && (k.customers.new.orders + k.customers.returning.orders) > 0 && <div className="cm-core-kpis">
+            <div><span className="cm-lbl">לקוחות חוזרים</span><b className="sb-num">{num(k.customers.returning.orders)}</b><span className="cm-lbl">{money(k.customers.returning.revenue)}</span></div>
+            <div><span className="cm-lbl">לקוחות חדשים</span><b className="sb-num">{num(k.customers.new.orders)}</b><span className="cm-lbl">{money(k.customers.new.revenue)}</span></div>
+            <div><span className="cm-lbl">חוזרים מהמזוהים</span><b className="sb-num">{pct(k.customers.returning_share_of_known_pct)}</b></div>
+          </div>}
 
           <button type="button" className="cm-health" onClick={() => open("data")}>
             <HealthRing score={home.data_health?.score} />
@@ -753,6 +758,50 @@ function AvatarCard({ a, i }) {
   );
 }
 
+function CustomersSplit({ c }) {
+  if (!c?.paid_orders) return null;
+  const g = (t) => (c.groups || []).find((x) => x.type === t);
+  const nw = g("new"); const rt = g("returning"); const unk = g("unknown");
+  const kf = rt?.known_from || {};
+  const shortHistory = !c.history?.crm;
+  const rows = [nw, rt].filter(Boolean);
+  const line = (r, key, label) => <tr><td className="name">{label}</td>{rows.map((x) => <td key={x.type}>{key(x)}</td>)}</tr>;
+  return (<>
+    <h2 className="sb-h2">לקוח חדש מול לקוח חוזר<small>{c.days} ימים · {num(c.paid_orders)} הזמנות · {pct(c.identified_orders_pct)} מזוהות</small></h2>
+    <Figs items={[
+      { k: "הזמנות מלקוחות חוזרים", v: pct(rt?.share_pct), s: `${num(rt?.orders)} הזמנות · ${money(rt?.revenue)}` },
+      { k: "הזמנות מלקוחות חדשים", v: pct(nw?.share_pct), s: `${num(nw?.orders)} הזמנות · ${money(nw?.revenue)}` },
+      { k: "הזמנה ממוצעת", v: `${money(rt?.avg_order)} / ${money(nw?.avg_order)}`, s: "חוזר / חדש" },
+      rt?.median_days_since_previous != null && { k: "ימים מהקנייה הקודמת", v: num(rt.median_days_since_previous), s: "חציון, לקוחות חוזרים" },
+    ]} />
+    <div className="sb-grid-2">
+      <Panel title="השוואה" note={unk?.orders ? `${num(unk.orders)} הזמנות (${pct(unk.share_pct)}) בלי מייל או טלפון לא נכנסות לאף קבוצה.` : undefined}>
+        <div className="sb-table-wrap">
+          <table className="sb-table">
+            <thead><tr><th></th>{rows.map((x) => <th key={x.type}>{x.label}</th>)}</tr></thead>
+            <tbody>
+              {line((x) => num(x.orders), "orders", "הזמנות")}
+              {line((x) => pct(x.revenue_share_pct), "rev", "מההכנסה")}
+              {line((x) => money(x.median_order), "med", "הזמנה חציונית")}
+              {line((x) => pct(x.searched_pct), "s", "חיפשו באתר")}
+              {line((x) => pct(x.concierge_pct), "ch", "שאלו את הצ'אט")}
+              {line((x) => x.top_categories?.[0] ? `${x.top_categories[0].key} ${pct(x.top_categories[0].pct)}` : "–", "cat", "קטגוריה מובילה")}
+              {line((x) => x.channels?.[0] ? `${x.channels[0].key} ${pct(x.channels[0].pct)}` : "–", "chn", "ערוץ מוביל")}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="איך זיהינו לקוח חוזר" note={shortHistory ? `לחנות הזו אין היסטוריית CRM: ההזמנות באתר נשמרות מ-${c.history?.online_orders_since || "תחילת המעקב"}, אז חלק מה"חדשים" אולי קנו לפני כן.` : `לפי היסטוריית הקניות ב-CRM (${num(c.history?.crm_contacts)} אנשי קשר, כולל סניפים) והזמנות קודמות באתר. ${pct(rt?.first_online_order_pct)} מהחוזרים קנו באתר בפעם הראשונה.`}>
+        <Rows rows={[
+          { key: "הזמנה קודמת באתר", n: kf.earlier_online_order || 0 },
+          { key: "קנו בסניף לפני כן (CRM)", n: kf.branch_history || 0 },
+          { key: "קנו לפני כן (CRM)", n: kf.crm_history || 0 },
+        ].filter((r) => r.n)} empty="אין לקוחות חוזרים בתקופה" label={(r) => r.key} value={(r) => <b>{num(r.n)}</b>} bar={(r) => r.n} />
+      </Panel>
+    </div>
+  </>);
+}
+
 const personaRuns = new Set();
 function ProfilesPage({ d, query, reload }) {
   const p = d.profiles;
@@ -769,9 +818,10 @@ function ProfilesPage({ d, query, reload }) {
       .catch((e) => setBuildError(e.message)).finally(() => setBuilding(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
-  if (!p) return null;
-  if (!p.avatars?.length) return <div className="sb-banner"><MinusCircle size={16} />אין מספיק הזמנות ב-90 הימים האחרונים כדי לבנות קהלים.</div>;
+  if (!p) return <CustomersSplit c={d.customers} />;
+  if (!p.avatars?.length) return (<><CustomersSplit c={d.customers} /><div className="sb-banner"><MinusCircle size={16} />אין מספיק הזמנות ב-90 הימים האחרונים כדי לבנות קהלים.</div></>);
   return (<>
+    <CustomersSplit c={d.customers} />
     <Figs items={[
       { k: "קונים", v: num(p.buyers), s: `${num(p.orders)} הזמנות ב-${p.days} ימים` },
       { k: "קונים חוזרים", v: pct(p.repeat_buyers_pct) },
