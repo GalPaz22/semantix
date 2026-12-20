@@ -197,3 +197,16 @@ test('taste: sessions add up, today\'s strength fades with time, noise stays out
   assert.equal(later[0].values[0].weight, 4, 'half after 21 days');
   assert.deepEqual(tasteSummary([{}]), []);
 });
+
+test('crmSummary: Flashy fields, product names, online = total - branches', async () => {
+  const { crmSummary, crmPhone } = await import('../lib/dashboard-profiles.js');
+  assert.equal(crmSummary(null), null);
+  const s = crmSummary({ source: 'flashy', rfm: { segment: 'champions' }, purchases: { total: 5, offline: 2, spent: 700, products: ['1', '2', '3'] },
+    consent: { email: 'subscribed', sms: 'unsubscribed' }, loyalty: { member: true } }, new Map([['3', { name: 'יין ג' }], ['1', { name: 'יין א' }]]));
+  assert.equal(s.segment, 'champions');
+  assert.equal(s.online, 3);
+  assert.deepEqual(s.bought, ['יין ג', 'יין א']);
+  assert.equal(s.consent.sms, 'unsubscribed');
+  assert.deepEqual(s.loyalty, { since: null });
+  assert.equal(crmPhone('+972-50-123-4567'), '0501234567');
+});

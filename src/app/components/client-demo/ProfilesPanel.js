@@ -92,6 +92,57 @@ function Browsing({ b }) {
   </section>;
 }
 
+// Imported from the store's mailing tool (Flashy): segment, purchases in branches and online, favourites, consent.
+const SEGMENT = {
+  champions: ['אלופים', 'bg-emerald-50 text-emerald-700'], loyal_customers: ['נאמנים', 'bg-emerald-50 text-emerald-700'],
+  potential_loyalists: ['בדרך לנאמנות', 'bg-sky-50 text-sky-700'], new_customers: ['לקוחות חדשים', 'bg-sky-50 text-sky-700'],
+  promising: ['מבטיחים', 'bg-sky-50 text-sky-700'], need_attention: ['דורשים תשומת לב', 'bg-amber-50 text-amber-700'],
+  about_to_sleep: ['עומדים להירדם', 'bg-amber-50 text-amber-700'], at_risk: ['בסיכון', 'bg-rose-50 text-rose-700'],
+  cant_lose_them: ['אסור לאבד', 'bg-rose-50 text-rose-700'], hibernating: ['רדומים', 'bg-slate-100 text-slate-600'],
+};
+const CONSENT = { subscribed: ['מאשר', 'text-emerald-700'], unsubscribed: ['הסיר את עצמו', 'text-rose-700'], 'non-subscribed': ['לא אישר', 'text-slate-500'] };
+const day = (value) => value ? new Date(value).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
+
+function CrmCard({ crm }) {
+  const seg = SEGMENT[crm.segment];
+  const prev = SEGMENT[crm.previousSegment];
+  const row = (label, value) => value != null && value !== '' && <div className="flex justify-between gap-3"><dt className="text-slate-500">{label}</dt><dd className="text-left font-medium text-slate-800">{value}</dd></div>;
+  const consent = (ch) => { const c = CONSENT[crm.consent?.[ch]]; return c ? <span className={c[1]}>{c[0]}</span> : '—'; };
+  const fav = [crm.favorite?.category, crm.favorite?.brand && crm.favorite.brand !== 'ללא יצרן' && crm.favorite.brand !== '-' ? crm.favorite.brand : null].filter(Boolean).join(' · ');
+  return <section className="rounded-lg border border-violet-200 bg-violet-50/40 p-3 md:col-span-3">
+    <div className="mb-2 flex flex-wrap items-center gap-2">
+      <h4 className="text-xs font-semibold text-violet-800">כרטיס לקוח מ-Flashy</h4>
+      {seg && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${seg[1]}`}>{seg[0]}</span>}
+      {prev && crm.previousSegment !== crm.segment && <span className="text-[11px] text-slate-500">קודם: {prev[0]}</span>}
+      {crm.loyalty && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-800">חבר מועדון{crm.loyalty.since ? ` מ-${day(crm.loyalty.since)}` : ''}</span>}
+    </div>
+    <div className="grid gap-x-6 gap-y-1 text-[13px] md:grid-cols-3">
+      <dl className="space-y-1">
+        {row('קניות', crm.purchases != null ? `${fmt(crm.purchases)}${crm.offline != null ? ` (${fmt(crm.offline)} בסניף · ${fmt(crm.online)} באתר)` : ''}` : null)}
+        {row('סך הכול', crm.spent ? shekel(crm.spent) : null)}
+        {row('ממוצע להזמנה', crm.aov ? shekel(crm.aov) : null)}
+        {row('קנייה ראשונה', crm.firstPurchase && day(crm.firstPurchase))}
+        {row('קנייה אחרונה', crm.lastPurchase && day(crm.lastPurchase))}
+        {row('קנייה צפויה הבאה', crm.nextPurchase && `${day(crm.nextPurchase)}${crm.cycleDays ? ` (כל ~${fmt(crm.cycleDays)} ימים)` : ''}`)}
+      </dl>
+      <dl className="space-y-1">
+        {row('סניף מועדף', crm.favorite?.branch)}
+        {row('אוהב', fav)}
+        {row('עיר', crm.city)}
+        {row('יום הולדת', crm.birthday && new Date(crm.birthday).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' }))}
+        {row('עגלה פתוחה', crm.cart && `${fmt(crm.cart.count)} מוצרים${crm.cart.value ? ` · ${shekel(crm.cart.value)}` : ''}`)}
+      </dl>
+      <dl className="space-y-1">
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">דיוור במייל</dt><dd className="font-medium">{consent('email')}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">SMS</dt><dd className="font-medium">{consent('sms')}</dd></div>
+        {row('מיילים שפתח', crm.emails?.opens ? `${fmt(crm.emails.opens)}${crm.emails.clicks ? ` · ${fmt(crm.emails.clicks)} הקלקות` : ''}` : null)}
+        {row('הצטרף', crm.signup?.at && `${day(crm.signup.at)}${crm.signup.list ? ` · ${crm.signup.list}` : crm.signup.popup ? ' · פופאפ באתר' : ''}`)}
+      </dl>
+    </div>
+    {crm.bought?.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5"><span className="text-xs text-slate-500">קנה לאחרונה:</span>{crm.bought.map((b, i) => <span key={i} className="rounded-full border border-violet-200 bg-white px-2 py-0.5 text-xs text-slate-700">{b}</span>)}</div>}
+  </section>;
+}
+
 function Stat({ icon: Icon, value, label }) {
   return <span className="inline-flex items-center gap-1 text-xs text-slate-500" title={label}><Icon className="h-3.5 w-3.5 text-slate-400" /><span className="tabular-nums text-slate-700">{fmt(value)}</span><span className="hidden xl:inline">{label}</span></span>;
 }
@@ -257,6 +308,7 @@ function ProfileRow({ profile }) {
         <div className="mr-6 mt-0.5 flex flex-wrap gap-1">{profile.sources.map((s) => <span key={s} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{SOURCE[s] || s}</span>)}
           {profile.backInStock?.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700"><PackageCheck className="h-3 w-3" />{profile.backInStock.length === 1 ? 'מוצר שחיפשו חזר למלאי' : `${fmt(profile.backInStock.length)} מוצרים שחיפשו חזרו למלאי`}</span>}
           {tasteLine(profile.browsing?.taste).length > 0 && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{tasteLine(profile.browsing.taste).join(' · ')}</span>}
+          {SEGMENT[profile.crm?.segment] && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${SEGMENT[profile.crm.segment][1]}`} title="סגמנט ב-Flashy">{SEGMENT[profile.crm.segment][0]}</span>}
           {profile.waiting?.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700"><Clock className="h-3 w-3" />{profile.waiting.length === 1 ? 'מחכה למוצר' : `מחכה ל-${fmt(profile.waiting.length)} מוצרים`}</span>}
         </div>
       </div>
@@ -280,6 +332,7 @@ function ProfileRow({ profile }) {
     </button>
     {open && <div className="grid gap-5 bg-white px-5 pb-5 md:grid-cols-3">
       {profile.backInStock?.length > 0 && <StockProducts title="חזרו למלאי" items={profile.backInStock} box="border-emerald-200 bg-emerald-50" heading="text-emerald-800" underline="decoration-emerald-300" />}
+      {profile.crm && <CrmCard crm={profile.crm} />}
       <ProfileDetails profile={profile} />
       {profile.browsing && <Browsing b={profile.browsing} />}
       {profile.waiting?.length > 0 && <StockProducts title="מחכים לחזרה למלאי" items={profile.waiting} box="border-amber-200 bg-amber-50" heading="text-amber-800" underline="decoration-amber-300" />}
