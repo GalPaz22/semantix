@@ -98,7 +98,9 @@ async function handle(request, { params }) {
       return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
     }
     if (path === 'dashboard/profiles') {
-      const data = await getDashboardProfiles(client, user.dbName, { query: incoming.searchParams.get('query') || '', page: incoming.searchParams.get('page') || '1', restock: incoming.searchParams.get('restock') || '' });
+      const keys = ['query', 'page', 'restock', 'orders', 'source', 'contact', 'recent', 'activity', 'segment', 'sort'];
+      const filters = Object.fromEntries(keys.filter((key) => incoming.searchParams.has(key)).map((key) => [key, incoming.searchParams.get(key)]));
+      const data = await getDashboardProfiles(client, user.dbName, filters);
       return NextResponse.json(data, { headers: { 'cache-control': 'private, no-store' } });
     }
     if (path === 'dashboard/merchandising') {

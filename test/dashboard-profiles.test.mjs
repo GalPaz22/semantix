@@ -80,6 +80,69 @@ test('a profile carries its sessions\' searches, orders and concierge chats, and
   await assert.rejects(getDashboardProfiles(client, 'garmin', { page: '0' }));
 });
 
+test('orders are deduplicated across sessions, then filtered and sorted before pagination', async () => {
+  const identities = Array.from({ length: 30 }, (_, i) => ({ session_id: String(i), email: i + '@example.com', order_ids: [String(i)] }));
+  identities.push({ session_id: 'more', email: '29@example.com' }, { session_id: 'empty', phone: '0500000000' });
+  const client = fakeClient({
+    session_identities: identities,
+    checkout_events: ['29', '30', '30'].map((order_id) => ({ session_id: 'more', event_type: 'checkout_completed', order_id })),
+    cart: [{ session_id: '29' }],
+  });
+  const list = (filters) => getDashboardProfiles(client, 'garmin', filters);
+  const result = await list({ orders: 'repeat', activity: 'cart', contact: 'email' });
+  assert.equal(result.total, 1);
+  assert.equal(result.profiles[0].activity.orders, 2);
+  assert.equal((await list({ sort: 'orders' })).profiles[0].email, '29@example.com');
+  assert.equal((await list({ orders: 'none' })).total, 1);
+  const single = await list({ orders: 'one', page: 2 });
+  assert.equal(single.total, 29);
+  assert.equal(single.profiles.length, 4);
+  assert.equal(single.totalPages, 2);
+});
+
+test('activity, identification, recency and contact filters operate on the merged customer', async () => {
+  const client = fakeClient({
+    session_identities: [
+      { session_id: 'a', email: 'a@example.com', source: 'account', updated_at: new Date() },
+      { session_id: 'b', email: 'a@example.com', phone: '0501234567', source: 'order', updated_at: new Date(0) },
+      { session_id: 'c', email: 'c@example.com', source: 'account', updated_at: new Date(0) },
+    ],
+    concierge_conversations: [{ session_id: 'b', conversation_id: 'chat' }],
+    queries: [{ session_id: 'c', query: 'abc' }],
+  });
+  const list = (filters) => getDashboardProfiles(client, 'garmin', filters);
+  const { profiles, hasCrm } = await list({ source: 'account', recent: '7', contact: 'both', activity: 'chat' });
+  assert.equal(hasCrm, false);
+  assert.deepEqual(profiles.map((p) => p.sessions), [2]);
+  assert.equal((await list({ activity: 'search', recent: 'inactive' })).total, 1);
+  assert.equal((await list({ activity: 'search', recent: '7' })).total, 0);
+  assert.equal((await list({ activity: 'click' })).total, 0);
+  assert.equal((await list({ segment: 'champions' })).total, 2);
+});
+
+test('CRM segments use the same match priority as profile cards and combine with stock filters', async () => {
+  const client = fakeClient({
+    session_identities: [
+      { session_id: 'a', email: 'a@example.com', crm_contact_id: 'linked' },
+      { session_id: 'b', email: 'b@example.com' },
+      { session_id: 'c', phone: '0501234567' },
+    ],
+    crm_contacts: [
+      { _id: 'linked', rfm: { segment: 'champions' } },
+      { _id: 'email', email: 'a@example.com', rfm: { segment: 'at_risk' } },
+      { _id: 'phone', phone: '0501234567', rfm: { segment: 'at_risk' } },
+    ],
+    restock_watches: [{ session_id: 'a', status: 'waiting', product_id: '22', product_name: 'item' }],
+  }, 'manoVino');
+  const list = (filters) => getDashboardProfiles(client, 'manoVino', filters);
+  const page = await list({ segment: 'champions', restock: 'waiting' });
+  assert.equal(page.hasCrm, true);
+  assert.equal(page.restockCounts.waiting, 1);
+  assert.equal(page.profiles[0].crm.segment, 'champions');
+  assert.equal((await list({ segment: 'at_risk' })).total, 1);
+  assert.equal((await list({ segment: 'none' })).profiles[0].email, 'b@example.com');
+});
+
 test('order lines show name, quantity and price, whatever the store calls the lines', () => {
   assert.deepEqual(orderItems({ products: [{ product_id: '1', product_name: 'קורבלי רוזה', quantity: 2, price: 42 }, { product_id: '2', product_name: 'נו רסין', quantity: 1, price: 49 }] }),
     ['קורבלי רוזה ×2 · ₪42', 'נו רסין · ₪49']);

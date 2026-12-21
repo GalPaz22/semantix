@@ -94,6 +94,12 @@
 @keyframes sb-sh { to { background-position: -200% 0; } }
 
 /* Avatars */
+.sb-avatar-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 16px; }
+.sb-avatar-filters label { display: grid; gap: 4px; min-width: 0; flex: 1 1 135px; color: var(--text-2); font-size: 12px; }
+.sb-avatar-filters label:nth-child(-n+2) { flex-basis: 205px; }
+.sb-avatar-filters .sb-input { width: 100%; height: 36px; }
+.sb-avatar-filters .sb-btn { height: 36px; }
+.sb-avatar-filters + .sb-note { margin: 8px 0 14px; }
 .sb-avatar { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .sb-avatar-badge { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-2); display: grid; place-items: center; font-weight: 600; font-size: 15px; flex-shrink: 0; }
 .sb-avatar-shares { display: grid; gap: 6px; }
@@ -219,7 +225,8 @@
   .sb-nav { display: flex; overflow-x: auto; }
   .sb-nav-item { white-space: nowrap; }
   .sb-top, .sb-content { padding-inline: 16px; }
-  .sb-top { flex-wrap: wrap; }
+  .sb-top, .sb-top > .sb-row-flex { flex-wrap: wrap; }
+  .sb-agents { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
   .sb-step { grid-template-columns: 90px 1fr 90px; }
 }
 @media (prefers-reduced-motion: reduce) { .sb-root *, .sb-root *::before { animation: none !important; transition: none !important; } }

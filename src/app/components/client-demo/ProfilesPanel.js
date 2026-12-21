@@ -11,9 +11,9 @@ const shekel = (n) => `₪${fmt(Math.round(n))}`;
 const SOURCE = { order: 'הזמנה', account: 'חשבון רשום' };
 // The sold-out products a customer searched for: back on sale, or still waited for.
 const STOCK_FILTERS = [
-  { id: 'back', label: 'מוצר שחיפשו חזר למלאי', icon: PackageCheck, empty: 'אין כרגע לקוחות שמוצר שחיפשו חזר למלאי',
+  { id: 'back', label: 'מוצר שחיפשו חזר למלאי', icon: PackageCheck,
     on: 'border-emerald-600 bg-emerald-600 text-white', off: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300' },
-  { id: 'waiting', label: 'מחכים למלאי', icon: Clock, empty: 'אין כרגע לקוחות שמחכים למוצר',
+  { id: 'waiting', label: 'מחכים למלאי', icon: Clock,
     on: 'border-amber-600 bg-amber-600 text-white', off: 'border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300' },
 ];
 
@@ -364,33 +364,74 @@ function ProfileRow({ profile }) {
   </li>;
 }
 
+const PROFILE_FILTERS = [
+  ['orders', 'הזמנות באתר', { '': 'כל ההזמנות', none: 'ללא הזמנות', one: 'הזמנה אחת', repeat: 'שתי הזמנות ומעלה' }],
+  ['activity', 'פעילות באתר', { '': 'כל הפעילויות', search: 'חיפשו באתר', click: 'לחצו על מוצר', cart: 'הוסיפו לסל', chat: 'שוחחו בצ׳אט' }],
+  ['recent', 'נראו לאחרונה', { '': 'בכל זמן', '7': 'בשבוע האחרון', '30': 'ב־30 הימים האחרונים', '90': 'ב־90 הימים האחרונים', inactive: 'לפני יותר מ־90 יום' }],
+  ['source', 'מקור הזיהוי', { '': 'כל המקורות', order: 'הזמנה', account: 'חשבון רשום' }],
+  ['contact', 'פרטי קשר', { '': 'כל הלקוחות', email: 'עם אימייל', phone: 'עם טלפון', both: 'עם אימייל וטלפון' }],
+  ['segment', 'סיווג ב־CRM', { '': 'כל הסיווגים', ...Object.fromEntries(Object.entries(SEGMENT).map(([key, [label]]) => [key, label])), none: 'ללא סיווג' }],
+  ['sort', 'מיון לפי', { '': 'נראו לאחרונה', first: 'הצטרפו לאחרונה', orders: 'הכי הרבה הזמנות', sessions: 'הכי הרבה סשנים' }],
+];
+
 export default function ProfilesPanel({ visible }) {
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
-  const [stock, setStock] = useState('');
-  const params = new URLSearchParams({ page: String(page), ...(query ? { query } : {}), ...(stock ? { restock: stock } : {}) });
+  const [filters, setFilters] = useState({});
+  const stock = filters.restock;
+  const change = (key, value) => {
+    setPage(1);
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
+  const reset = () => { setPage(1); setFilters({}); setQuery(''); setDraft(''); };
+  const active = query || Object.values(filters).some(Boolean);
+  const params = new URLSearchParams({ page: String(page) });
+  if (query) params.set('query', query);
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
   const { data, error, loading } = useOptimizerResource(`dashboard/profiles?${params}`, { enabled: visible });
+  // Keep the store's controls in place while a new filtered page loads.
+  const [hasCrm, setHasCrm] = useState(false);
+  const [hasStock, setHasStock] = useState(false);
+  useEffect(() => {
+    if (data) { setHasCrm(!!data.hasCrm); setHasStock(!!data.restockCounts); }
+  }, [data]);
   const submit = (e) => { e.preventDefault(); setPage(1); setQuery(draft.trim()); };
   return <div className="space-y-4">
     <Card>
       <CardHeader title="פרופילי לקוחות"
         subtitle="לקוחות שזוהו לפי הזמנה או חשבון רשום, עם החיפושים, השיחות, ההזמנות והגלישה שלהם באתר. הגלישה באתר נאספת רק אצל מי שאישר עוגיות."
         right={<form onSubmit={submit} className="flex items-center gap-2">
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="חיפוש לפי שם, אימייל או טלפון"
+          <input type="search" maxLength={120} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="חיפוש לפי שם, אימייל או טלפון"
             className="w-48 sm:w-64 max-w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" aria-label="חיפוש לקוח" />
           <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800">חפש</button>
         </form>} />
       <div className="mt-4">
-        {(data ? data.restockCounts : stock) && <div className="flex flex-wrap gap-2 px-5 pb-3">
-          {STOCK_FILTERS.map(({ id, label, icon: Icon, on, off }) => <button key={id} type="button" aria-pressed={stock === id} onClick={() => { setPage(1); setStock((v) => (v === id ? '' : id)); }}
+        <div role="group" aria-label="סינון פרופילים" className="grid grid-cols-2 gap-3 border-y border-slate-100 bg-slate-50/70 px-5 py-4 md:grid-cols-3 xl:grid-cols-4">
+          {PROFILE_FILTERS.map(([key, label, options]) => key === 'segment' && !hasCrm ? null :
+            <label key={key} className="min-w-0 text-xs font-medium text-slate-600">{label}
+              <select aria-label={label} value={filters[key] || ''} onChange={(e) => change(key, e.target.value)}
+                className={`mt-1 block w-full rounded-lg border px-2 py-2 text-[13px] ${filters[key] ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-800'}`}>
+                <option value="">{options['']}</option>
+                {Object.entries(options).filter(([id]) => id).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+              </select>
+            </label>)}
+          <button type="button" disabled={!active && !draft} onClick={reset}
+            className="self-end rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">איפוס סינון וחיפוש</button>
+        </div>
+        <div className="px-5 py-3 text-xs text-slate-500" role="status">
+          {data && <b className="text-slate-800">{data.total === 1 ? 'לקוח אחד' : `${fmt(data.total)} לקוחות`}{active ? ' בתוצאות' : ''}</b>}
+          {query && <button type="button" className="mr-2 rounded bg-indigo-50 px-2 py-1 text-indigo-800" onClick={() => { setDraft(''); setQuery(''); setPage(1); }}>״{query}״ ×</button>}
+          {(filters.orders || filters.sort === 'orders') && <span className="mr-2">ספירת ההזמנות כוללת גם הזמנות שלא שולמו.</span>}
+        </div>
+        {hasStock && <div className="flex flex-wrap gap-2 px-5 pb-3">
+          {STOCK_FILTERS.map(({ id, label, icon: Icon, on, off }) => <button key={id} type="button" aria-pressed={stock === id} onClick={() => change('restock', stock === id ? '' : id)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${stock === id ? on : off}`}>
             <Icon className="h-3.5 w-3.5" />{label}{data?.restockCounts && <span className="tabular-nums">({fmt(data.restockCounts[id])})</span>}
           </button>)}
         </div>}
-        <ResourceState loading={loading && !data} error={error} empty={data && !data.profiles.length ? (query ? 'לא נמצא לקוח תואם' : STOCK_FILTERS.find((f) => f.id === stock)?.empty || 'עדיין אין לקוחות מזוהים. פרופילים נוצרים בכל הזמנה ובכל ביקור של לקוח מחובר.') : ''} />
+        <ResourceState loading={loading && !data} error={error} empty={data && !data.profiles.length ? (active ? 'אין לקוחות שמתאימים לסינון. אפשר לשנות את הבחירה או לאפס את הסינון.' : 'עדיין אין לקוחות מזוהים. פרופילים נוצרים בכל הזמנה ובכל ביקור של לקוח מחובר.') : ''} />
         {data?.profiles?.length > 0 && <>
-          <div className="px-5 pb-2 text-xs text-slate-400">{fmt(data.total)} לקוחות</div>
           <ul>{data.profiles.map((p) => <ProfileRow key={p.key} profile={p} />)}</ul>
           {data.totalPages > 1 && <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
             <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="disabled:opacity-40">הקודם</button>

@@ -728,14 +728,16 @@ function Share({ label, pct: p }) {
   return <div className="sb-share"><span>{label}</span><span className="sb-share-track"><span style={{ width: `${Math.min(100, p || 0)}%` }} /></span><b className="sb-num">{pct(p)}</b></div>;
 }
 
+const AVATAR_TRAITS = [
+  ["same_day_pct", 60, "קונים באותו יום"],
+  ["over_week_pct", 12, "מתלבטים יותר משבוע"],
+  ["searched_pct", 15, "חיפשו לפני הקנייה"],
+  ["concierge_pct", 3, "שאלו את הצ'אט"],
+  ["repeat_pct", 8, "חוזרים לקנות"],
+];
+
 function AvatarCard({ a, i }) {
-  const traits = [
-    a.same_day_pct >= 60 && `${pct(a.same_day_pct)} קונים באותו יום`,
-    a.over_week_pct >= 12 && `${pct(a.over_week_pct)} מתלבטים יותר משבוע`,
-    a.searched_pct >= 15 && `${pct(a.searched_pct)} חיפשו לפני`,
-    a.concierge_pct >= 3 && `${pct(a.concierge_pct)} שאלו את הצ'אט`,
-    a.repeat_pct >= 8 && `${pct(a.repeat_pct)} חוזרים לקנות`,
-  ].filter(Boolean);
+  const traits = AVATAR_TRAITS.filter(([key, min]) => a[key] >= min).map(([key, , label]) => `${pct(a[key])} ${label}`);
   return (
     <article className="sb-card sb-avatar">
       <div className="sb-agent-h">
@@ -756,6 +758,47 @@ function AvatarCard({ a, i }) {
       {a.channels?.length > 0 && <p className="sb-note" style={{ marginTop: 4 }}>מקור ידוע ל-{pct(a.source_known_pct)} מההזמנות של הקהל.</p>}
     </article>
   );
+}
+
+function AvatarList({ avatars }) {
+  const [filters, setFilters] = useState({});
+  const { search = "", trait, sort } = filters;
+  const change = (key, value) => setFilters((prev) => ({ ...prev, [key]: value }));
+  const needle = search.trim().toLowerCase();
+  const selectedTrait = AVATAR_TRAITS.find(([key]) => key === trait);
+  const facets = [["channels", "ערוץ הגעה"], ["cities", "עיר"]];
+  const visible = avatars.filter((a) => {
+    if (selectedTrait && !(a[trait] >= selectedTrait[1])) return false;
+    if (facets.some(([key]) => filters[key] && !a[key]?.some((item) => item.key === filters[key]))) return false;
+    return !needle || [a.name, a.who, ...(a.groups || []), ...(a.top_products || []).map((p) => p.product)]
+      .some((value) => String(value || "").toLowerCase().includes(needle));
+  });
+  if (sort) visible.sort((a, b) => (b[sort] ?? -1) - (a[sort] ?? -1));
+  const select = (key, label, placeholder, options) => (
+    <label key={key}>{label}
+      <select className="sb-input" value={filters[key] || ""} onChange={(e) => change(key, e.target.value)} aria-label={label}>
+        <option value="">{placeholder}</option>
+        {options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+      </select>
+    </label>
+  );
+  return (<>
+    <div className="sb-card sb-avatar-filters" role="group" aria-label="סינון אווטארים">
+      <label>חיפוש בקהלים
+        <input className="sb-input" type="search" placeholder="שם, קטגוריה או מוצר מוביל" value={search} onChange={(e) => change("search", e.target.value)} />
+      </label>
+      {select("trait", "מאפיין קנייה", "כל המאפיינים", AVATAR_TRAITS.map(([key, min, label]) => [key, `${label} (${min}% ומעלה)`]))}
+      {facets.map(([key, label]) => {
+        const values = [...new Set(avatars.flatMap((a) => (a[key] || []).map((item) => item.key)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"));
+        return values.length > 0 && select(key, label, "הכול", values.map((v) => [v, v]));
+      })}
+      {select("sort", "מיון קהלים", "סדר מקורי", [["buyers", "מספר קונים"], ["revenue_share_pct", "חלק בהכנסה"], ["median_order", "הזמנה חציונית"], ["repeat_pct", "שיעור קונים חוזרים"]])}
+      <button type="button" className="sb-btn" disabled={!Object.values(filters).some(Boolean)} onClick={() => setFilters({})}>איפוס סינון</button>
+    </div>
+    <p className="sb-note" role="status">{num(visible.length)} מתוך {num(avatars.length)} קהלים · הסינון חל על הכרטיסים בלבד. הנתונים בכל כרטיס מתייחסים לקהל כולו.</p>
+    {visible.length ? <div className="sb-agents">{visible.map((a) => <AvatarCard key={a.name} a={a} i={avatars.indexOf(a)} />)}</div>
+      : <div className="sb-empty">אין קהלים שמתאימים לסינון. אפשר לשנות את הבחירה או לאפס את הסינון.</div>}
+  </>);
 }
 
 function CustomersSplit({ c }) {
@@ -831,7 +874,7 @@ function ProfilesPage({ d, query, reload }) {
     {(building || status === "pending") && !buildError && <div className="sb-banner"><Loader2 size={16} className="sb-spin" style={{ flexShrink: 0 }} /><span>בונה פרסונות של קונים מההזמנות (עד דקה). בינתיים מוצגות הקטגוריות.</span></div>}
     {buildError && <div className="sb-banner"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>בניית הפרסונות לא הצליחה ({buildError}). מוצגות הקטגוריות; ננסה שוב בכניסה הבאה.</span></div>}
     <h2 className="sb-h2">{status === "ready" || status === "stale" ? "פרסונות הקונים" : "האווטארים"}<small>{status === "ready" || status === "stale" ? "קהלים שנבנו מההזמנות ששולמו" : "קבוצות קונים לפי מה שקנו"} · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
-    <div className="sb-agents">{p.avatars.map((a, i) => <AvatarCard key={a.name} a={a} i={i} />)}</div>
+    <AvatarList avatars={p.avatars} />
     {p.decision_time_known === false && <p className="sb-note">זמן ההחלטה לא נמדד בחנות הזו: מזהה הקונה מתחלף בכל ביקור, אז אי אפשר לדעת מתי הוא הגיע לראשונה.</p>}
     <p className="sb-note">השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/brain?view=customers">לפרופיל של כל לקוח</a></p>
   </>);
