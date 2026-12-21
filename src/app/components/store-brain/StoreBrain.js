@@ -765,7 +765,7 @@ function CustomersSplit({ c }) {
   const kf = rt?.known_from || {};
   const shortHistory = !c.history?.crm;
   const rows = [nw, rt].filter(Boolean);
-  const line = (r, key, label) => <tr><td className="name">{label}</td>{rows.map((x) => <td key={x.type}>{key(x)}</td>)}</tr>;
+  const line = (label, renderValue) => <tr><td className="name">{label}</td>{rows.map((x) => <td key={x.type}>{renderValue(x)}</td>)}</tr>;
   return (<>
     <h2 className="sb-h2">לקוח חדש מול לקוח חוזר<small>{c.days} ימים · {num(c.paid_orders)} הזמנות · {pct(c.identified_orders_pct)} מזוהות</small></h2>
     <Figs items={[
@@ -780,13 +780,13 @@ function CustomersSplit({ c }) {
           <table className="sb-table">
             <thead><tr><th></th>{rows.map((x) => <th key={x.type}>{x.label}</th>)}</tr></thead>
             <tbody>
-              {line((x) => num(x.orders), "orders", "הזמנות")}
-              {line((x) => pct(x.revenue_share_pct), "rev", "מההכנסה")}
-              {line((x) => money(x.median_order), "med", "הזמנה חציונית")}
-              {line((x) => pct(x.searched_pct), "s", "חיפשו באתר")}
-              {line((x) => pct(x.concierge_pct), "ch", "שאלו את הצ'אט")}
-              {line((x) => x.top_categories?.[0] ? `${x.top_categories[0].key} ${pct(x.top_categories[0].pct)}` : "–", "cat", "קטגוריה מובילה")}
-              {line((x) => x.channels?.[0] ? `${x.channels[0].key} ${pct(x.channels[0].pct)}` : "–", "chn", "ערוץ מוביל")}
+              {line("הזמנות", (x) => num(x.orders))}
+              {line("מההכנסה", (x) => pct(x.revenue_share_pct))}
+              {line("הזמנה חציונית", (x) => money(x.median_order))}
+              {line("חיפשו באתר", (x) => pct(x.searched_pct))}
+              {line("שאלו את הצ'אט", (x) => pct(x.concierge_pct))}
+              {line("קטגוריה מובילה", (x) => x.top_categories?.[0] ? `${x.top_categories[0].key} ${pct(x.top_categories[0].pct)}` : "–")}
+              {line("ערוץ מוביל", (x) => x.channels?.[0] ? `${x.channels[0].key} ${pct(x.channels[0].pct)}` : "–")}
             </tbody>
           </table>
         </div>
@@ -1182,15 +1182,15 @@ export default function StoreBrain({ session, embedded = false }) {
   useEffect(() => { setHome(null); setPages({}); setConvos({}); loadHome(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dbName, days, isAdmin, brainReady]);
 
   const pageKey = `${dbName}:${days}:${deskId}:${meta.screen || ""}`;
+  const page = pages[pageKey];
   useEffect(() => {
-    if (!brainReady || !deskId || pages[pageKey]) return;
+    if (!brainReady || !deskId || page) return;
     setPages((s) => ({ ...s, [pageKey]: { loading: true } }));
     fetch(`/api/store-brain/desk?${params(meta.screen ? { desk: deskId, screen: meta.screen } : { desk: deskId })}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || "שגיאה"); setPages((s) => ({ ...s, [pageKey]: { data: j.data } })); })
       .catch((e) => setPages((s) => ({ ...s, [pageKey]: { error: e.message } })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageKey, brainReady]);
+  }, [pageKey, brainReady, page]);
 
-  const page = pages[pageKey];
   const Page = deskId && PAGES[meta.screen || deskId];
   const chatDesk = chat && DESKS.find((d) => d.id === chat);
   const convo = (chat && convos[chat]) || { messages: [], busy: false };
