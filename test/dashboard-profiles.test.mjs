@@ -143,6 +143,49 @@ test('CRM segments use the same match priority as profile cards and combine with
   assert.equal((await list({ segment: 'none' })).profiles[0].email, 'b@example.com');
 });
 
+test('arrived from matches any recorded visit across merged sessions before paging, independently of identification', async () => {
+  const client = fakeClient({
+    session_identities: [
+      ...Array.from({ length: 26 }, (_, i) => ({ session_id: 'n' + i, email: i + '@example.com' })),
+      { session_id: 'one', email: 'shopper@example.com', source: 'account' },
+      { session_id: 'two', email: 'shopper@example.com', source: 'order', order_ids: ['1'] },
+    ],
+    visitor_profiles: [
+      { _id: 'one', visits_log: [{ at: at(1), ref: 'www.google.co.il' }, { at: at(2), src: 'GOOGLE' }] },
+      { _id: 'two', visits_log: [{ at: at(3), src: 'IG', ref: 'facebook.com' }, { at: at(4), ref: 'l.instagram.com' }] },
+      { _id: 'n0', visits_log: [{ at: at(5), ref: '', src: '' }] },
+    ],
+  });
+  const list = (filters) => getDashboardProfiles(client, 'garmin', filters);
+  const result = await list({ arrival: 'google', source: 'account', orders: 'one' });
+  assert.equal(result.total, 1);
+  assert.equal(result.arrivalOptions.google, 'Google');
+  assert.deepEqual(result.profiles[0].arrivals, ['google', 'instagram']);
+  assert.deepEqual((await list({ page: 2 })).profiles.at(-1).arrivals, result.profiles[0].arrivals);
+  assert.equal((await list({ arrival: 'instagram' })).total, 1);
+  assert.equal((await list({ arrival: 'facebook' })).total, 0);
+  assert.equal((await list({ arrival: 'direct' })).total, 1);
+  assert.equal((await list({ arrival: 'unknown' })).total, 25);
+});
+
+test('arrival combines order attribution and backfilled order IDs, never the checkout event sender', async () => {
+  const client = fakeClient({
+    session_identities: [
+      { session_id: 'a', email: 'a@example.com', order_ids: ['42'] },
+      { session_id: 'b', email: 'b@example.com' },
+    ],
+    checkout_events: [
+      { session_id: 'a', event_type: 'checkout_completed', order_id: '43', attribution: { utm_source: 'FB', source_type: 'utm' } },
+      { session_id: 'b', event_type: 'checkout_completed', order_id: '44', source: 'woocommerce_thankyou' },
+    ],
+    tracking_events: [{ event_type: 'order_attribution', order_id: '42', attribution: { utm_source: 'newsletter' } }],
+  });
+  const list = (filters) => getDashboardProfiles(client, 'garmin', filters);
+  assert.deepEqual((await list({ arrival: 'email' })).profiles[0].arrivals, ['facebook', 'email']);
+  assert.equal((await list({ arrival: 'facebook', orders: 'repeat' })).total, 1);
+  assert.equal((await list({ arrival: 'unknown' })).profiles[0].email, 'b@example.com');
+});
+
 test('order lines show name, quantity and price, whatever the store calls the lines', () => {
   assert.deepEqual(orderItems({ products: [{ product_id: '1', product_name: 'קורבלי רוזה', quantity: 2, price: 42 }, { product_id: '2', product_name: 'נו רסין', quantity: 1, price: 49 }] }),
     ['קורבלי רוזה ×2 · ₪42', 'נו רסין · ₪49']);

@@ -293,7 +293,7 @@ function Journey({ data }) {
   </section>;
 }
 
-function ProfileRow({ profile }) {
+function ProfileRow({ profile, arrivalOptions }) {
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState(null);
   const name = profile.firstName || profile.email || profile.phone;
@@ -306,6 +306,9 @@ function ProfileRow({ profile }) {
           <span className="truncate text-[14px] font-semibold text-slate-900">{name}</span>
         </div>
         <div className="mr-6 mt-0.5 flex flex-wrap gap-1">{profile.sources.map((s) => <span key={s} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{SOURCE[s] || s}</span>)}
+          {profile.arrivals?.length > 0 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-800" title="מקורות שתועדו בביקורים ובהזמנות">
+            מקור הגעה · {profile.arrivals.map((id, i) => <React.Fragment key={id}>{i > 0 && ' · '}<bdi>{arrivalOptions[id]}</bdi></React.Fragment>)}
+          </span>}
           {profile.backInStock?.length > 0 && <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700"><PackageCheck className="h-3 w-3" />{profile.backInStock.length === 1 ? 'מוצר שחיפשו חזר למלאי' : `${fmt(profile.backInStock.length)} מוצרים שחיפשו חזרו למלאי`}</span>}
           {tasteLine(profile.browsing?.taste).length > 0 && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">{tasteLine(profile.browsing.taste).join(' · ')}</span>}
           {SEGMENT[profile.crm?.segment] && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${SEGMENT[profile.crm.segment][1]}`} title="סגמנט ב-Flashy">{SEGMENT[profile.crm.segment][0]}</span>}
@@ -367,6 +370,7 @@ function ProfileRow({ profile }) {
 const PROFILE_FILTERS = [
   ['orders', 'הזמנות באתר', { '': 'כל ההזמנות', none: 'ללא הזמנות', one: 'הזמנה אחת', repeat: 'שתי הזמנות ומעלה' }],
   ['activity', 'פעילות באתר', { '': 'כל הפעילויות', search: 'חיפשו באתר', click: 'לחצו על מוצר', cart: 'הוסיפו לסל', chat: 'שוחחו בצ׳אט' }],
+  ['arrival', 'הגיעו מ־', { '': 'כל מקורות ההגעה' }],
   ['recent', 'נראו לאחרונה', { '': 'בכל זמן', '7': 'בשבוע האחרון', '30': 'ב־30 הימים האחרונים', '90': 'ב־90 הימים האחרונים', inactive: 'לפני יותר מ־90 יום' }],
   ['source', 'מקור הזיהוי', { '': 'כל המקורות', order: 'הזמנה', account: 'חשבון רשום' }],
   ['contact', 'פרטי קשר', { '': 'כל הלקוחות', email: 'עם אימייל', phone: 'עם טלפון', both: 'עם אימייל וטלפון' }],
@@ -393,8 +397,13 @@ export default function ProfilesPanel({ visible }) {
   // Keep the store's controls in place while a new filtered page loads.
   const [hasCrm, setHasCrm] = useState(false);
   const [hasStock, setHasStock] = useState(false);
+  const [arrivalOptions, setArrivalOptions] = useState({});
   useEffect(() => {
-    if (data) { setHasCrm(!!data.hasCrm); setHasStock(!!data.restockCounts); }
+    if (data) {
+      setHasCrm(!!data.hasCrm);
+      setHasStock(!!data.restockCounts);
+      setArrivalOptions(data.arrivalOptions || {});
+    }
   }, [data]);
   const submit = (e) => { e.preventDefault(); setPage(1); setQuery(draft.trim()); };
   return <div className="space-y-4">
@@ -413,7 +422,7 @@ export default function ProfilesPanel({ visible }) {
               <select aria-label={label} value={filters[key] || ''} onChange={(e) => change(key, e.target.value)}
                 className={`mt-1 block w-full rounded-lg border px-2 py-2 text-[13px] ${filters[key] ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-800'}`}>
                 <option value="">{options['']}</option>
-                {Object.entries(options).filter(([id]) => id).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                {Object.entries(key === 'arrival' ? arrivalOptions : options).filter(([id]) => id).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
               </select>
             </label>)}
           <button type="button" disabled={!active && !draft} onClick={reset}
@@ -423,6 +432,7 @@ export default function ProfilesPanel({ visible }) {
           {data && <b className="text-slate-800">{data.total === 1 ? 'לקוח אחד' : `${fmt(data.total)} לקוחות`}{active ? ' בתוצאות' : ''}</b>}
           {query && <button type="button" className="mr-2 rounded bg-indigo-50 px-2 py-1 text-indigo-800" onClick={() => { setDraft(''); setQuery(''); setPage(1); }}>״{query}״ ×</button>}
           {(filters.orders || filters.sort === 'orders') && <span className="mr-2">ספירת ההזמנות כוללת גם הזמנות שלא שולמו.</span>}
+          {filters.arrival && <span className="mr-2">לפי הביקורים וההזמנות שתועדו. לקוח יכול להופיע בכמה מקורות הגעה.</span>}
         </div>
         {hasStock && <div className="flex flex-wrap gap-2 px-5 pb-3">
           {STOCK_FILTERS.map(({ id, label, icon: Icon, on, off }) => <button key={id} type="button" aria-pressed={stock === id} onClick={() => change('restock', stock === id ? '' : id)}
@@ -432,7 +442,7 @@ export default function ProfilesPanel({ visible }) {
         </div>}
         <ResourceState loading={loading && !data} error={error} empty={data && !data.profiles.length ? (active ? 'אין לקוחות שמתאימים לסינון. אפשר לשנות את הבחירה או לאפס את הסינון.' : 'עדיין אין לקוחות מזוהים. פרופילים נוצרים בכל הזמנה ובכל ביקור של לקוח מחובר.') : ''} />
         {data?.profiles?.length > 0 && <>
-          <ul>{data.profiles.map((p) => <ProfileRow key={p.key} profile={p} />)}</ul>
+          <ul>{data.profiles.map((p) => <ProfileRow key={p.key} profile={p} arrivalOptions={data.arrivalOptions} />)}</ul>
           {data.totalPages > 1 && <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
             <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="disabled:opacity-40">הקודם</button>
             <span>עמוד {page} מתוך {data.totalPages}</span>
