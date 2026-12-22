@@ -4,7 +4,7 @@ import PinnedResultsPanel from '../PinnedResultsPanel';
 import { useOptimizer, ResourceState } from './OptimizerContext';
 
 export default function ResultsPanel({ incoming }) {
-  const { request, mutate, ready } = useOptimizer();
+  const { request, mutate, ready, layoutVersion } = useOptimizer();
   const transport = useMemo(() => ({
     load: () => request('dashboard/merchandising'),
     save: body => mutate('dashboard/merchandising', body, 'PUT'),
@@ -17,5 +17,5 @@ export default function ResultsPanel({ incoming }) {
     },
   }), [request, mutate]);
   if (!ready) return <ResourceState />;
-  return <PinnedResultsPanel title="סידור תוצאות" transport={transport} initialQuery={incoming} />;
+  return <PinnedResultsPanel title="סידור תוצאות" transport={transport} layoutVersion={layoutVersion} initialQuery={incoming} />;
 }

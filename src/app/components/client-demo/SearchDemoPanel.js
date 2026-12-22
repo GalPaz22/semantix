@@ -7,7 +7,7 @@ import {demoProductId,moveDemoProduct,searchDemoBody} from '/lib/search-demo';
 const imageOf=p=>{const i=p.image||p.images?.[0];return typeof i==='string'?i:i?.src||i?.url||'';};
 const priceOf=p=>p.price!==null&&p.price!==''&&Number.isFinite(Number(p.price))?new Intl.NumberFormat('he-IL',{style:'currency',currency:'ILS'}).format(Number(p.price)):'';
 export default function SearchDemoPanel({visible}){
- const {request,ready}=useOptimizer();
+ const {request,ready,layoutSaved}=useOptimizer();
  const [query,setQuery]=useState(''),[snapshot,setSnapshot]=useState(null),[products,setProducts]=useState([]),[excluded,setExcluded]=useState([]);
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[published,setPublished]=useState(false);
  const [picker,setPicker]=useState(false),[term,setTerm]=useState(''),[suggestions,setSuggestions]=useState([]),[picking,setPicking]=useState(false),[pickError,setPickError]=useState('');
@@ -29,7 +29,9 @@ export default function SearchDemoPanel({visible}){
  const remove=p=>{const id=demoProductId(p);setProducts(current=>current.filter(x=>demoProductId(x)!==id));setExcluded(current=>current.some(x=>demoProductId(x)===id)?current:[...current,p]);changed();};
  const add=p=>{const id=demoProductId(p);if(!id||products.some(x=>demoProductId(x)===id))return;setProducts(current=>[...current,{...p,_id:id,editable:true,image:imageOf(p)}]);setExcluded(current=>current.filter(x=>demoProductId(x)!==id));changed();};
  const submit=e=>{e.preventDefault();if(dirty&&!window.confirm('יש שינויים שלא נשמרו. לעבור לחיפוש החדש?'))return;load(query);};
- const save=async()=>{if(!snapshot||saving)return;setSaving(true);setError('');setNotice('');try{const body=searchDemoBody(snapshot,products,excluded);const result=await request('dashboard/search-layout',{method:'PUT',body:JSON.stringify(body)});if(!alive.current)return;setSnapshot(current=>({...current,revision:result.revision,products,excludedProducts:excluded}));setDirty(false);setPublished(result.published===true);setNotice(result.message || (result.published?'הסידור נשמר והופעל אוטומטית. הוא יופיע בחיפוש חדש בתוך עד 15 שניות.':'הסידור נשמר. ההפעלה האוטומטית בחיפוש עדיין לא אושרה.'));}catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)setSaving(false);}};
+ const save=async()=>{if(!snapshot||saving)return;setSaving(true);setError('');setNotice('');try{const body=searchDemoBody(snapshot,products,excluded);const result=await request('dashboard/search-layout',{method:'PUT',body:JSON.stringify(body)});if(result.saved!==true)throw Error('לא התקבל אישור שמירה. נסו שוב.');
+  layoutSaved();
+  if(!alive.current)return;setSnapshot(current=>({...current,revision:result.revision,products,excludedProducts:excluded}));setDirty(false);setPublished(result.published===true);setNotice(result.message || (result.published?'הסידור נשמר והופעל אוטומטית. הוא יופיע בחיפוש חדש בתוך עד 15 שניות.':'הסידור נשמר. ההפעלה האוטומטית בחיפוש עדיין לא אושרה.'));}catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)setSaving(false);}};
  if(!ready)return <ResourceState/>;
  const blocked=loading||saving,unresolved=products.some(p=>!demoProductId(p)||p.editable===false);
  return <div dir="rtl" className="space-y-5">

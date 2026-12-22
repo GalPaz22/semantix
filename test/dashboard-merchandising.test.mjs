@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
-import { getDashboardMerchandising, saveDashboardMerchandising } from '../lib/dashboard-merchandising.js';
+import { searchDemoBody } from '../lib/search-demo.js';
+import { getDashboardMerchandising, saveDashboardMerchandising, restoreSearchLayout } from '../lib/dashboard-merchandising.js';
 const id = n => new ObjectId(n.toString(16).padStart(24, '0'));
 const clone = value => value instanceof ObjectId ? new ObjectId(value) : value instanceof Date ? new Date(value) : Array.isArray(value) ? value.map(clone) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)])) : value;
 const equal = (a, b) => a instanceof ObjectId || b instanceof ObjectId ? String(a) === String(b) : a === b;
@@ -132,4 +133,32 @@ test('a phrase already assigned to another exact arrangement fails without any w
  view.pinnedResults[1].query='venu, מזרן';
  await assert.rejects(()=>saveDashboardMerchandising(f.client,{dbName:'store-a',actor:'owner',body:view}),/כבר מופיע/);
  assert.deepEqual(f.data,before);
+});
+
+test('a 33-product layout survives a 30-result search page, reload and a second save', async () => {
+  const f = fixture();
+  const rows = Array.from({ length: 33 }, (_, i) => ({ _id: id(100 + i), name: 'Base ' + i }));
+  f.data['store-a.products'].push(...rows);
+  const pins = rows.map(p => String(p._id));
+  const snapshot = { query: 'בייס', pins, revision: 'v1', products: rows.slice(0, 30).reverse().map(p => ({ ...p, _id: String(p._id) })) };
+  const view = await restoreSearchLayout(f.client, 'store-a', snapshot);
+  assert.equal(view.products[32].name, 'Base 32');
+  assert.deepEqual(searchDemoBody(view, view.products, []).productIds, pins);
+  assert.equal(view.revision, 'v1');
+  assert.equal(snapshot.products.length, 30);
+  const rules = await getDashboardMerchandising(f.client, 'store-a');
+  rules.pinnedResults[1].productIds = pins;
+  const saved = await saveDashboardMerchandising(f.client, { dbName: 'store-a', actor: 'owner', body: rules });
+  assert.deepEqual(saved.pinnedResults[1].productIds, pins);
+});
+
+test('a stale live page cannot reintroduce exclusions or lose saved catalog additions', async () => {
+  const f = fixture(), a = String(id(10)), b = String(id(11)), c = String(id(12));
+  const snapshot = { pins: [b], excludedProductIds: [a], products: [{ _id: a }, { _id: c }] };
+  const view = await restoreSearchLayout(f.client, 'store-a', snapshot);
+  assert.deepEqual(view.products.map(p => p._id), [b, c]);
+  const missing = await restoreSearchLayout(f.client, 'store-a', { pins: [String(id(1000))], products: [] });
+  assert.equal(missing.products[0].editable, false);
+  const plain = { products: [{ _id: a }] };
+  assert.equal(await restoreSearchLayout(f.client, 'store-a', plain), plain);
 });

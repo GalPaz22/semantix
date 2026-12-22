@@ -9,6 +9,8 @@ export function OptimizerProvider({ isAdmin, store: pinned, children }) {
   const controlled = pinned !== undefined;
   const selectedStore = controlled ? pinned || '' : pickedStore;
   const [storeError, setStoreError] = useState('');
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const layoutSaved = useCallback(() => setLayoutVersion(v => v + 1), []);
   const [version, setVersion] = useState(0);
   const [days, setDays] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -63,7 +65,7 @@ export function OptimizerProvider({ isAdmin, store: pinned, children }) {
     const result = await request(path, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     refresh(); return result;
   }, [request, refresh]);
-  return <Context.Provider value={{ request, streamUrl, mutate, refresh, version, ready, days: resolvedDays, setDays, dashboard, loading, error }}>
+  return <Context.Provider value={{ request, streamUrl, mutate, refresh, version, layoutVersion, layoutSaved, ready, days: resolvedDays, setDays, dashboard, loading, error }}>
     {isAdmin && !controlled && <div className="lg:mr-64 border-b border-slate-200 bg-indigo-50 p-3 text-sm" dir="rtl">
       <label className="flex items-center gap-3">תצוגת לקוח — בחר חנות
         <select aria-label="בחר חנות" className="rounded-lg border border-slate-200 bg-white p-2" value={selectedStore} onChange={e => {

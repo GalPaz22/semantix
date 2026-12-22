@@ -1,4 +1,5 @@
 'use client'
+import { merchandisingProductLimit } from '/lib/merchandising-config';
 import React, { useState, useEffect, useCallback, useRef, useId } from 'react';
 import {
   Pin,
@@ -23,9 +24,10 @@ import {
  * In the regular dashboard it operates on the logged-in user's store. In the
  * admin panel it can operate on a selected store via `apiKey`.
  */
-export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, transport, initialQuery, title = 'תוצאות מקודמות' }) {
+export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, transport, initialQuery, layoutVersion = 0, title = 'תוצאות מקודמות' }) {
   const instanceId = useId();
   const searchSequence = useRef(0), loadedRequest = useRef(null), isMounted = useRef(false);
+  const loadedLayout = useRef(layoutVersion);
   const [revision, setRevision] = useState(null);
   useEffect(() => { isMounted.current = true; return () => { isMounted.current = false; searchSequence.current++; }; }, []);
   const [rules, setRules] = useState([]); // [{ query, productIds:[], products:[{_id,name,image,price}], enabled }]
@@ -86,6 +88,14 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
   useEffect(() => {
     fetchRules();
   }, [fetchRules]);
+
+  // The classic dashboard keeps both tabs mounted. Never replace an unsaved draft.
+  useEffect(() => {
+    if (loadedLayout.current === layoutVersion || loading || saving || hasChanges) return;
+    loadedLayout.current = layoutVersion;
+    setSuccess('');
+    fetchRules();
+  }, [layoutVersion, loading, saving, hasChanges, fetchRules]);
 
   useEffect(() => {
     if (!hasChanges) return;
@@ -489,7 +499,7 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
             <div className="mt-4">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-medium text-gray-500">
-                  מוצרים מקודמים ({rule.products.length}/20)
+                  מוצרים מקודמים ({rule.products.length}/{merchandisingProductLimit(rule)})
                 </span>
                 <button
                   onClick={() => openPicker(idx)}
@@ -630,7 +640,7 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
                         <button
                           onClick={() => addProductToRule(pickerIndex, product)}
                           aria-label={`הוסף מוצר: ${product.name}`}
-                          disabled={already || rules[pickerIndex]?.productIds.length >= 20}
+                          disabled={already || rules[pickerIndex]?.productIds.length >= merchandisingProductLimit(rules[pickerIndex])}
                           className="px-3 py-1.5 text-xs font-medium rounded-lg border disabled:opacity-40 disabled:cursor-default text-indigo-600 border-indigo-200 hover:bg-indigo-50"
                         >
                           {already ? 'נבחר' : 'הוסף'}

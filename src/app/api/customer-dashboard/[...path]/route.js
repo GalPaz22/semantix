@@ -7,7 +7,7 @@ import { authOptions } from '../../auth/[...nextauth]/route';
 import clientPromise from '/lib/mongodb';
 import { getDashboardStoreBySession } from '/lib/getDashboardStoreBySession';
 import { optimizerRouteAllowed, ownershipFilter, publicOptimizerData } from '/lib/optimizer-access';
-import { getDashboardMerchandising, saveDashboardMerchandising } from '/lib/dashboard-merchandising';
+import { getDashboardMerchandising, saveDashboardMerchandising, restoreSearchLayout } from '/lib/dashboard-merchandising';
 import { optimizerServiceConfig } from '/lib/optimizer-config';
 import { readStudioJson } from '/lib/studio-response';
 import { getDashboardCampaigns } from '/lib/dashboard-campaigns';
@@ -160,6 +160,9 @@ async function handle(request, { params }) {
     }
     const response = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120000) });
     let data = await readStudioJson(response);
+    if (response.ok && path === 'dashboard/search' && method === 'POST') {
+      data = await restoreSearchLayout(client, user.dbName, data);
+    }
     if (response.ok && user.dbName === 'manoVino' && method === 'GET' && parts[0] === 'agent' && parts[1] === 'runs') {
       for (const run of Array.isArray(data) ? data : [data]) {
         if (typeof run?.request === 'string') run.request = originalMessage(run.request);
