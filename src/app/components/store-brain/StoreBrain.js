@@ -9,7 +9,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain, Route, Users, ShoppingCart, Search, MessageCircle, Megaphone, Package, ShieldCheck,
   CheckCircle2, AlertTriangle, XCircle, MinusCircle, ArrowUp, KeyRound, Copy, Check, Trash2, X, Maximize2, RefreshCw, Sparkles, ChevronLeft, Loader2, Mail, Plug,
-  Workflow, Inbox, UserRound, Server, Footprints, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle,
+  Workflow, Inbox, UserRound, Server, Footprints, Lightbulb, Zap, ListOrdered, SlidersHorizontal, Bot, BarChart3, MonitorPlay, LockKeyhole, Undo2, Play, PauseCircle, CreditCard, FileText, House, LayoutGrid, Watch, Briefcase,
 } from "lucide-react";
 import { DESKS } from "../../../../lib/store-brain/desks.js";
 import { OptimizerProvider } from "../client-demo/OptimizerContext";
@@ -39,7 +39,7 @@ const TONE = { good: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "
 const STATUS = { ok: { label: "תקין", Icon: CheckCircle2 }, warn: { label: "חלקי", Icon: AlertTriangle }, bad: { label: "בעייתי", Icon: XCircle }, missing: { label: "לא נאסף", Icon: MinusCircle } };
 const TOOL_LABEL = {
   profiles: "קהלים", store_snapshot: "תמונת מצב", data_health: "אמינות", traffic: "תנועה", search: "חיפוש", concierge: "צ'אטבוט", concierge_conversations: "שיחות",
-  cart: "עגלות", orders: "הזמנות", categories: "קטגוריות", catalog: "קטלוג", product_lookup: "מוצר", shopper_journey: "מסע קונה", journey: "משפך", campaigns: "מקורות",
+  cart: "עגלות", orders: "הזמנות", categories: "קטגוריות", catalog: "קטלוג", product_lookup: "מוצר", shopper_journey: "מסע קונה", journey: "משפך", buyer_journeys: "מסעות קונים", campaigns: "מקורות",
   meta_ads: "מטא", messaging: "דיוור", actions: "פעולות", propose_action: "הצעת פעולה",
 };
 const REASON = { non_literal: "שאלה חופשית", no_results: "חיפוש בלי תוצאות", search: "מתוך החיפוש", out_of_stock: "מוצר שאזל", advice: "בקשת ייעוץ", unclear: "חיפוש לא ברור" };
@@ -438,13 +438,13 @@ function JourneyPage({ d }) {
       { k: "זמן עד הזמנה", v: b.median_hours_to_order < 1 ? `${Math.round(b.median_hours_to_order * 60)} דק׳` : `${b.median_hours_to_order} ש׳`, s: `${pct(b.bought_within_24h_pct)} קנו תוך יממה` },
       { k: "חיפשו לפני שקנו", v: pct(b.searched_before_buying_pct) },
     ]} />
-    <Panel title="המשפך" aside="כמה קונים הגיעו לכל שלב" note="שלבים לא חייבים לבוא לפי הסדר: הוספה לעגלה מדף קטגוריה לא עוברת בקליק שנמדד.">
+    <Panel title="המשפך" aside="כמה קונים הגיעו לכל שלב" note="מי שהגיע לשלב מתקדם נספר גם בשלבים שלפניו. האחוז בסוגריים: כמה עברו מהשלב הקודם.">
       <div className="sb-funnel">
         {j.funnel.map((s, i) => (
           <div key={s.step} className="sb-step">
             <span className="sb-step-name">{s.step}</span>
             <span className="sb-step-track"><span className={`sb-step-fill${i === j.funnel.length - 1 ? " last" : ""}`} style={{ width: `${s.of_all_pct}%` }} /></span>
-            <span className="sb-step-v">{num(s.shoppers)} · {s.of_all_pct}%</span>
+            <span className="sb-step-v">{num(s.shoppers)} · {s.of_all_pct}%{i > 0 && s.of_previous_pct != null ? ` (${s.of_previous_pct}%)` : ""}</span>
           </div>
         ))}
       </div>
@@ -453,6 +453,101 @@ function JourneyPage({ d }) {
       <Panel title="המסלולים של מי שקנה"><Rows rows={j.top_buyer_paths} limit={5} label={(r) => <Path p={r.path} />} value={(r) => <b>{num(r.shoppers)}</b>} bar={(r) => r.shoppers} /></Panel>
       <Panel title="המסלולים של מי שנטש"><Rows rows={j.top_abandon_paths} limit={5} label={(r) => <Path p={r.path} />} value={(r) => <b>{num(r.shoppers)}</b>} bar={(r) => r.shoppers} hot={() => true} /></Panel>
     </div>
+    <BuyerJourneys b={d.buyer_journeys} />
+  </>);
+}
+
+// ── What buyers really did before paying (buyer_journeys) ─────────────────────
+const STEP = {
+  home: { Icon: House, text: () => "דף הבית" }, category: { Icon: LayoutGrid, text: (l) => l || "קטגוריה" }, product: { Icon: Watch, text: (l) => l || "דף מוצר" },
+  page: { Icon: FileText, text: (l) => l || "דף תוכן" }, search: { Icon: Search, text: (l) => `חיפוש: ${l}` }, search_page: { Icon: Search, text: () => "תוצאות חיפוש" },
+  cart: { Icon: ShoppingCart, text: (l) => `לעגלה: ${l || "מוצר"}` }, cart_page: { Icon: ShoppingCart, text: () => "דף העגלה" },
+  checkout: { Icon: CreditCard, text: () => "קופה" }, chat: { Icon: MessageCircle, text: () => "שאלה לצ'אט" },
+};
+const deviceName = (d) => DEVICE[String(d || "").toLowerCase()] || d;
+const DEVICE = { mobile: "נייד", desktop: "מחשב", tablet: "טאבלט" };
+const mins = (n) => (n == null ? "–" : n < 1 ? "פחות מדקה" : `${Math.round(n)} דק׳`);
+const few = (n, one, many) => (n === 1 ? one : `${num(n)} ${many}`);
+// Model names are Latin inside Hebrew sentences.
+const M = ({ children }) => <bdi>{children}</bdi>;
+
+function Pairs({ rows, from, limit = 6 }) {
+  if (!rows?.length) return <div className="sb-empty">אין מספיק הזמנות בתקופה</div>;
+  const max = Math.max(...rows.map((r) => r.orders));
+  return <ul className="sb-pairs">{rows.slice(0, limit).map((r) => (
+    <li key={`${r[from]}-${r.bought}`}>
+      <span className="a"><M>{r[from]}</M></span><ChevronLeft size={14} aria-hidden="true" /><span className="b"><M>{r.bought}</M></span>
+      <b className="sb-num">{num(r.orders)}</b>
+      <span className="sb-row-bar"><span style={{ width: `${(100 * r.orders) / max}%` }} /></span>
+    </li>
+  ))}</ul>;
+}
+
+function Story({ s }) {
+  return (
+    <div className="sb-story">
+      <div className="sb-story-h">
+        <div><b><M>{s.bought}</M></b><span>{[s.plan && (s.plan.startsWith("חבילה") ? null : `תוכנית ${s.plan}`), s.persona].filter(Boolean).join(" · ")}</span></div>
+        <strong className="sb-num">{money(s.total)}</strong>
+      </div>
+      <div className="sb-traits">
+        <span>{few(s.visits, "ביקור אחד", "ביקורים")}</span><span>{few(s.pages, "דף אחד", "דפים")}</span><span>{mins(s.minutes)} באתר</span>
+        <span>{s.days_to_order ? few(s.days_to_order, "יום אחד עד ההזמנה", "ימים עד ההזמנה") : "הזמנה באותו יום"}</span>
+        {s.channel && <span>הגיע דרך: {s.channel}</span>}{s.device && <span>{deviceName(s.device)}</span>}
+      </div>
+      <p className="sb-story-models"><span className="sb-muted">צפה ב-{few(s.models_count, "דגם אחד", "דגמים")}: </span>{s.models_seen.map((m, i) => <span key={m} style={{ display: "contents" }}>{i > 0 && ", "}<M>{m}</M></span>)}</p>
+      <ol className="sb-visits">
+        {s.timeline.map((v, i) => (
+          <li key={i}>
+            <div className="sb-visit-d"><b>יום {v.day + 1}</b><span>{mins(v.minutes)}</span></div>
+            <div className="sb-visit-s">
+              {v.steps.map((e, k) => { const t = STEP[e.type] || STEP.page; return (
+                <span key={k} style={{ display: "contents" }}>
+                  {v.hidden_steps > 0 && k === 3 && <span className="sb-chip more">ועוד {few(v.hidden_steps, "צעד", "צעדים")}</span>}
+                  <span className={`sb-chip ${e.type}`} title={e.seconds ? `${secs(e.seconds)} בדף` : undefined}><t.Icon size={13} aria-hidden="true" /><bdi>{t.text(e.label)}</bdi>{e.times > 1 && <em>×{e.times}</em>}</span>
+                </span>
+              ); })}
+            </div>
+            {i === 0 && s.hidden_visits > 0 && <div className="sb-visit-gap">ועוד {few(s.hidden_visits, "ביקור", "ביקורים")} בדרך</div>}
+          </li>
+        ))}
+        <li className="done"><div className="sb-visit-d"><b>יום {s.days_to_order + 1}</b></div><div className="sb-visit-s"><span className="sb-chip paid"><CheckCircle2 size={14} aria-hidden="true" />הזמנה שולמה: <M>{s.bought}</M></span></div></li>
+      </ol>
+    </div>
+  );
+}
+
+export function BuyerJourneys({ b }) {
+  const [at, setAt] = useState(0);
+  if (!b?.tracked || !b.orders_with_journey) return null;
+  const t = b.stats; const s = b.stories[Math.min(at, b.stories.length - 1)];
+  return (<>
+    <h2 className="sb-h2">מה קונים עשו לפני ששילמו<small>{num(b.orders_with_journey)} מתוך {num(b.paid_orders)} הזמנות ששולמו ב-{b.days} ימים</small></h2>
+    <Figs items={[
+      { k: "ביקורים עד ההזמנה", v: String(t.median_visits), s: `חציון · ${pct(t.returned_pct)} חזרו לפחות פעם אחת` },
+      { k: "דפים וזמן באתר", v: `${t.median_pages} · ${mins(t.median_minutes)}`, s: "חציון לקונה" },
+      { k: "השוו בין דגמים", v: pct(t.compared_pct), s: `${pct(t.compared_3_pct)} ראו 3 דגמים ומעלה` },
+      { k: "קנו דגם אחר", v: pct(t.changed_mind_pct), s: "מהדגם הראשון שראו" },
+      { k: "קנו ביום אחר", v: pct(t.other_day_pct), s: "לא ביום הביקור הראשון" },
+    ]} />
+    <div className="sb-grid-2">
+      <Panel title="ראו ראשון, קנו בסוף" aside="מספר הזמנות"><Pairs rows={b.first_seen_vs_bought} from="first_seen" /></Panel>
+      <Panel title="שקלו, ובחרו אחרת" aside="מספר הזמנות"><Pairs rows={b.considered} from="considered" /></Panel>
+    </div>
+    {s && <>
+      <h2 className="sb-h2">מסעות אמיתיים<small>בלי שם, פרטי קשר או עיר</small></h2>
+      <div className="sb-card sb-stories">
+        <div className="sb-story-list" role="tablist" aria-label="בחירת מסע">
+          {b.stories.map((x, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === at} onClick={() => setAt(i)}>
+              <b><M>{x.bought}</M></b><span>{few(x.visits, "ביקור אחד", "ביקורים")} · {few(x.models_count, "דגם אחד", "דגמים")} · {x.days_to_order ? few(x.days_to_order, "יום", "ימים") : "באותו יום"}</span>
+            </button>
+          ))}
+        </div>
+        <Story key={at} s={s} />
+      </div>
+    </>}
+    <p className="sb-note">צפיות בדפים נאספות מ-{b.page_views_since ? dm(b.page_views_since) : "תחילת המדידה"}, רק ממי שאישר מדידה, ולכן צעדים מוקדמים של מסע ארוך יכולים לחסור. המסעות שמוצגים הם העשירים ביותר ולא מדגם מייצג; הקונה הטיפוסי נמצא במספרים שלמעלה.</p>
   </>);
 }
 
@@ -693,7 +788,7 @@ function MerchPage({ d }) {
       <div className="sb-table-wrap">
         <table className="sb-table">
           <thead><tr><th>קטגוריה</th><th>קליקים</th><th>לעגלה</th><th>יחידות</th><th>הכנסה</th></tr></thead>
-          <tbody>{cats.slice(0, 15).map((c) => <tr key={c.category}><td className="name" title={c.category}>{c.category}</td><td>{num(c.clicks)}</td><td>{num(c.adds_to_cart)}</td><td>{num(c.units_sold)}</td><td>{money(c.revenue)}</td></tr>)}</tbody>
+          <tbody>{cats.slice(0, 15).map((c) => <tr key={c.category}><td className="name" title={c.category}>{c.category}</td><td>{num(c.clicks)}</td><td>{num(c.adds_to_cart)}</td><td>{num(c.units_sold)}{c.units_in_plans ? <span className="sb-muted"> +{num(c.units_in_plans)} בתוכניות</span> : null}</td><td>{money(c.revenue)}</td></tr>)}</tbody>
         </table>
       </div>
     </Panel>
@@ -751,15 +846,56 @@ function AvatarCard({ a, i }) {
       {a.who && <p className="sb-avatar-who">{a.who}</p>}
       {traits.length > 0 && <div className="sb-traits">{traits.map((t) => <span key={t}>{t}</span>)}</div>}
       {a.action && <div className="sb-avatar-action"><Sparkles size={14} /><div><b>פעולה מומלצת</b><span>{a.action}</span></div></div>}
-      {a.top_products?.[0]?.product && <p className="sb-avatar-line"><span className="sb-muted">הכי נקנה:</span> {a.top_products[0].product}</p>}
-      {a.channels?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">מגיעים מ:</span> {a.channels.map((c) => `${c.key} ${pct(c.pct)}`).join(" · ")}{a.devices?.[0] ? ` · ${a.devices[0].key} ${pct(a.devices[0].pct)}` : ""}</p>}
+      {a.price_range && a.price_range.from !== a.price_range.to && <p className="sb-avatar-line"><span className="sb-muted">רוב ההזמנות:</span> בין {money(a.price_range.from)} ל-{money(a.price_range.to)}</p>}
+      {a.models?.length > 0 && <Mix title="הדגמים שקנו" rows={a.models} />}
+      {a.plans?.length > 1 && <Mix title="התוכנית שבחרו" rows={a.plans} />}
+      {a.journey && <div className="sb-mini">
+        <div><b>{a.journey.median_visits}</b><span>ביקורים</span></div><div><b>{a.journey.median_pages}</b><span>דפים</span></div>
+        <div><b>{pct(a.journey.compared_pct)}</b><span>השוו דגמים</span></div><div><b>{pct(a.journey.changed_mind_pct)}</b><span>קנו דגם אחר</span></div>
+        <p>הדרך לקנייה: חציון ביקורים ודפים, לפי {num(a.journey.orders)} הזמנות עם צפיות בדפים</p>
+      </div>}
+      {!a.models?.length && a.top_products?.[0]?.product && <p className="sb-avatar-line"><span className="sb-muted">הכי נקנה:</span> {a.top_products[0].product}</p>}
+      {a.channels?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">מגיעים מ:</span> {a.channels.map((c) => `${c.key} ${pct(c.pct)}`).join(" · ")}{a.devices?.[0] ? ` · ${deviceName(a.devices[0].key)} ${pct(a.devices[0].pct)}` : ""}</p>}
+      {a.landing?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">נוחתים ב:</span> {a.landing.slice(0, 2).map((c) => `${c.key} ${pct(c.pct)}`).join(" · ")}</p>}
+      {a.when?.top_day && <p className="sb-avatar-line"><span className="sb-muted">קונים בעיקר:</span> יום {a.when.top_day.key} {pct(a.when.top_day.pct)} · {a.when.top_part.key} {pct(a.when.top_part.pct)}</p>}
       {a.cities?.length > 0 && <p className="sb-avatar-line"><span className="sb-muted">ערים:</span> {a.cities.map((c) => c.key).join(", ")}</p>}
-      {a.groups?.length > 1 && <p className="sb-avatar-line sb-muted" title={a.groups.join(", ")}>כולל: {a.groups.join(", ")}</p>}
+      {a.groups?.length > 1 && !a.family && <p className="sb-avatar-line sb-muted" title={a.groups.join(", ")}>כולל: {a.groups.join(", ")}</p>}
       {a.channels?.length > 0 && <p className="sb-note" style={{ marginTop: 4 }}>מקור ידוע ל-{pct(a.source_known_pct)} מההזמנות של הקהל.</p>}
     </article>
   );
 }
 
+function Mix({ title, rows }) {
+  const top = rows.slice(0, 4);
+  return (
+    <div className="sb-mix">
+      <span className="sb-muted">{title}</span>
+      <div className="sb-mix-bar" aria-hidden="true">{top.map((r, i) => <span key={r.key} className={`t${i}`} style={{ width: `${r.pct}%` }} />)}</div>
+      <ul>{top.map((r, i) => <li key={r.key}><i className={`t${i}`} aria-hidden="true" /><bdi>{r.key}</bdi> <b className="sb-num">{pct(r.pct)}</b></li>)}</ul>
+    </div>
+  );
+}
+
+// What we can honestly say about occupation: the store never asks, so only the shoppers' own words and e-mail types.
+function Worlds({ w }) {
+  if (!w?.worlds?.length) return null;
+  const e = w.order_email || {};
+  return (<>
+    <h2 className="sb-h2">עיסוק ותחומי פעילות<small>לפי מה שגולשים כתבו בעצמם בחיפוש ובצ&#39;אט</small></h2>
+    <div className="sb-grid-2" style={{ marginTop: 0 }}>
+      <Panel title="תחומים שהזכירו" aside={`${num(w.shoppers_who_wrote)} גולשים שכתבו משהו`}>
+        <Rows rows={w.worlds} limit={9} label={(r) => r.label} value={(r) => <b>{num(r.shoppers)}</b>} bar={(r) => r.shoppers} />
+      </Panel>
+      <Panel title="מה ידוע על מקצוע הקונים" aside={`${num(e.orders)} הזמנות עם מייל`}>
+        <Rows rows={[["מייל פרטי", e.personal], ["מייל של מקום עבודה", e.work], ["מייל אקדמי", e.academic], ["מייל ממשלתי או ציבורי", e.public]].filter(([, n]) => n).map(([key, n]) => ({ key, n }))} label={(r) => r.key} value={(r) => <b>{num(r.n)}</b>} bar={(r) => r.n} />
+        <div className="sb-avatar-action" style={{ marginTop: 14 }}><Briefcase size={14} /><div><b>איך יודעים מקצוע באמת</b><span>הקופה לא שואלת על עיסוק, ולכן אנחנו לא מנחשים אותו. שאלה אחת לבחירה בקופה או במייל אחרי הקנייה (עיסוק ומטרת השימוש) תוסיף אותו לכל אווטאר.</span></div></div>
+      </Panel>
+    </div>
+    <p className="sb-note">המילים מראות עניין, לא מקצוע מאומת: מי שחיפש &quot;שעון טקטי&quot; לא בהכרח משרת בצבא.</p>
+  </>);
+}
+
+const FAMILY = { plan: "תוכניות NeuroBrave", watch: "שעונים וציוד" };
 function AvatarList({ avatars }) {
   const [filters, setFilters] = useState({});
   const { search = "", trait, sort } = filters;
@@ -796,7 +932,11 @@ function AvatarList({ avatars }) {
       <button type="button" className="sb-btn" disabled={!Object.values(filters).some(Boolean)} onClick={() => setFilters({})}>איפוס סינון</button>
     </div>
     <p className="sb-note" role="status">{num(visible.length)} מתוך {num(avatars.length)} קהלים · הסינון חל על הכרטיסים בלבד. הנתונים בכל כרטיס מתייחסים לקהל כולו.</p>
-    {visible.length ? <div className="sb-agents">{visible.map((a) => <AvatarCard key={a.name} a={a} i={avatars.indexOf(a)} />)}</div>
+    {visible.length && avatars.some((a) => a.family) && !sort ? Object.keys(FAMILY).map((f) => { const own = visible.filter((a) => a.family === f); const all = avatars.filter((a) => a.family === f); return own.length > 0 && <div key={f}>
+      <h2 className="sb-h2">{FAMILY[f]}<small>{pct(Math.round(10 * all.reduce((s, a) => s + (a.share_pct || 0), 0)) / 10)} מההזמנות · {pct(Math.round(10 * all.reduce((s, a) => s + (a.revenue_share_pct || 0), 0)) / 10)} מההכנסה</small></h2>
+      <div className="sb-agents wide">{own.map((a) => <AvatarCard key={a.name} a={a} i={avatars.indexOf(a)} />)}</div>
+    </div>; })
+      : visible.length ? <div className="sb-agents">{visible.map((a) => <AvatarCard key={a.name} a={a} i={avatars.indexOf(a)} />)}</div>
       : <div className="sb-empty">אין קהלים שמתאימים לסינון. אפשר לשנות את הבחירה או לאפס את הסינון.</div>}
   </>);
 }
@@ -875,8 +1015,9 @@ function ProfilesPage({ d, query, reload }) {
     {buildError && <div className="sb-banner"><AlertTriangle size={16} style={{ flexShrink: 0 }} /><span>בניית הפרסונות לא הצליחה ({buildError}). מוצגות הקטגוריות; ננסה שוב בכניסה הבאה.</span></div>}
     <h2 className="sb-h2">{status === "ready" || status === "stale" ? "פרסונות הקונים" : "האווטארים"}<small>{status === "ready" || status === "stale" ? "קהלים שנבנו מההזמנות ששולמו" : "קבוצות קונים לפי מה שקנו"} · {p.days} ימים{p.other_orders ? ` · ${num(p.other_orders)} הזמנות בקבוצות קטנות או בלי מוצר מזוהה` : ""}</small></h2>
     <AvatarList avatars={p.avatars} />
+    <Worlds w={p.worlds} />
     {p.decision_time_known === false && <p className="sb-note">זמן ההחלטה לא נמדד בחנות הזו: מזהה הקונה מתחלף בכל ביקור, אז אי אפשר לדעת מתי הוא הגיע לראשונה.</p>}
-    <p className="sb-note">השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/brain?view=customers">לפרופיל של כל לקוח</a></p>
+    <p className="sb-note">{p.personas_fixed ? "כל קונה משויך לאווטאר לפי המוצר היקר בהזמנה, ורק הזמנות ששולמו נספרות. המספרים מחושבים מחדש בכל כניסה; השמות, התיאורים וההמלצות קבועים. " : "השמות, התיאור והפעולה נכתבו על ידי מודל לפי המספרים ונשמרים לשבוע; כל המספרים מחושבים מההזמנות של הקהל. זמן ההחלטה נמדד מהצעד הראשון שראינו (חיפוש, קליק, עגלה או צ'אט) ועד ההזמנה. "} ערוצים, מכשירים וערים מוצגים רק כשלפחות 10 הזמנות של הקהל הגיעו עם מקור. <a className="sb-link" href="/dashboard/brain?view=customers">לפרופיל של כל לקוח</a></p>
   </>);
 }
 
