@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronLeft, Mail, Phone, Search, ShoppingBag, MessageSquare, MousePointerClick, ShoppingCart, PackageCheck, Clock, Timer, Route, CreditCard, FileText } from 'lucide-react';
 import { useOptimizer, useOptimizerResource, ResourceState } from './OptimizerContext';
 import { Card, CardHeader, fmt } from './ui';
+import { emphasized } from './ConciergeTranscript';
 
 // The store's customers tied to their search sessions: who they are (from an order or a signed-in account) and
 // what they did. Details only exist from the plugin version that sends them; older sessions stay anonymous.
@@ -171,7 +172,7 @@ function Conversation({ id }) {
   return <div className="space-y-2 rounded-lg bg-slate-50 p-3">
     {turns.map((t, i) => <div key={i} className="space-y-1 text-[13px] leading-relaxed">
       {(t.message || t.query) && <p><span className="font-semibold text-slate-900">לקוח: </span>{t.message || t.query}</p>}
-      {t.reply && <p className="text-slate-600"><span className="font-semibold text-indigo-700">קונסיירז׳: </span>{t.reply}</p>}
+      {t.reply && <p className="whitespace-pre-wrap break-words text-slate-600"><span className="font-semibold text-indigo-700">קונסיירז׳: </span>{emphasized(t.reply)}</p>}
       {!!t.products?.length && <p className="text-xs text-slate-400">הוצגו: {t.products.map((p) => p.name).filter(Boolean).join(' · ')}</p>}
     </div>)}
     {!turns.length && <p className="text-xs text-slate-400">אין תמליל לשיחה הזו</p>}

@@ -21,4 +21,4 @@ export default function ConciergeTranscript({ detail, productNote, onCorrect }) 
 
 function Bubble({ customer = false, text }) { return <div className={`flex ${customer ? 'justify-start' : 'justify-end'}`}><div className={`max-w-[90%] px-4 py-3 text-sm whitespace-pre-wrap break-words rounded-2xl leading-relaxed ${customer ? 'bg-indigo-600 text-white rounded-tr-sm' : 'bg-slate-50 border border-slate-200 text-slate-800 rounded-tl-sm'}`}><p className={`text-[11px] mb-1 ${customer ? 'text-indigo-100' : 'text-slate-400'}`}>{customer ? 'לקוח/ה' : 'הקונסיירז׳'}</p>{customer ? text : emphasized(text)}</div></div>; }
 // The store widget draws **names** in bold; so does the record of what it showed.
-function emphasized(text) { return String(text || '').split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => (/^\*\*[^*\n]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part)); }
+export function emphasized(text) { return String(text || '').split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => (/^\*\*[^*\n]+\*\*$/.test(part) ? <strong key={i}>{part.slice(2, -2)}</strong> : part)); }
