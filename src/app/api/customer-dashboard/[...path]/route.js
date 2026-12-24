@@ -15,7 +15,7 @@ import { getDashboardConcierge } from '/lib/dashboard-concierge';
 import { enrichConversationReviews, saveConversationCorrection } from '/lib/concierge-conversation-review';
 import { getConversationVisitor, withVisitor } from '/lib/dashboard-visitor';
 import { getDashboardJourneys } from '/lib/dashboard-journeys';
-import { getSearchRecoverySnapshot } from '/lib/dashboard-search-recovery';
+import { readSearchRecovery } from '/lib/read-search-recovery';
 import { getDashboardProfiles, profilesEnabled } from '/lib/dashboard-profiles';
 import { getProfileJourney } from '/lib/dashboard-profile-journey';
 import { pagesLayer, pagesEnabled } from '/lib/store-brain/pages';
@@ -185,7 +185,7 @@ async function handle(request, { params }) {
     if (path === 'dashboard' && response.ok && data.report) {
       // Garmin's analytics page links to the concierge impact screen, which loads its own figures.
       if (user.dbName !== 'garmin') data.report.concierge = await getDashboardConcierge(client, user.dbName, data.report.window);
-      data.report.searchRecovery = getSearchRecoverySnapshot(user.dbName);
+      data.report.searchRecovery = await readSearchRecovery(client, user.dbName);
     }
     if (path === 'dashboard' && response.ok && data.store) {
       data.store.profiles = profilesEnabled(user.dbName);
