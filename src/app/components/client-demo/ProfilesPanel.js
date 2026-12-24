@@ -105,6 +105,8 @@ const CONSENT = { subscribed: ['מאשר', 'text-emerald-700'], unsubscribed: ['
 const day = (value) => value ? new Date(value).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
 
 function CrmCard({ crm }) {
+  const { dashboard } = useOptimizer();
+  const dbName = dashboard?.store?.dbName;
   const seg = SEGMENT[crm.segment];
   const prev = SEGMENT[crm.previousSegment];
   const row = (label, value) => value != null && value !== '' && <div className="flex justify-between gap-3"><dt className="text-slate-500">{label}</dt><dd className="text-left font-medium text-slate-800">{value}</dd></div>;
@@ -112,7 +114,7 @@ function CrmCard({ crm }) {
   const fav = [crm.favorite?.category, crm.favorite?.brand && crm.favorite.brand !== 'ללא יצרן' && crm.favorite.brand !== '-' ? crm.favorite.brand : null].filter(Boolean).join(' · ');
   return <section className="rounded-lg border border-violet-200 bg-violet-50/40 p-3 md:col-span-3">
     <div className="mb-2 flex flex-wrap items-center gap-2">
-      <h4 className="text-xs font-semibold text-violet-800">כרטיס לקוח מ-Flashy</h4>
+      <h4 className="text-xs font-semibold text-violet-800">{dbName && dbName !== 'manoVino' ? 'כרטיס לקוח מ-Flashy' : 'כרטיס לקוח'}</h4>
       {seg && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${seg[1]}`}>{seg[0]}</span>}
       {prev && crm.previousSegment !== crm.segment && <span className="text-[11px] text-slate-500">קודם: {prev[0]}</span>}
       {crm.loyalty && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-800">חבר מועדון{crm.loyalty.since ? ` מ-${day(crm.loyalty.since)}` : ''}</span>}
