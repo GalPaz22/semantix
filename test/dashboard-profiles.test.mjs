@@ -316,3 +316,13 @@ test('crmSummary: Flashy fields, product names, online = total - branches', asyn
   assert.deepEqual(s.loyalty, { since: null });
   assert.equal(crmPhone('+972-50-123-4567'), '0501234567');
 });
+
+test('Shipi: buyers are listed with name, e-mail and the products of the paid order (line_items)', async () => {
+  const client = fakeClient({
+    session_identities: [{ session_id: 's1', email: 'a@example.com', first_name: 'דנה', phone: '0500000000', source: 'order', order_ids: ['77'], created_at: at(8), updated_at: at(9) }],
+    checkout_events: [{ session_id: 's1', event_type: 'checkout_completed', order_id: '77', total_price: 49, line_items: [{ product_id: '1', name: 'רינג לייט', quantity: 1, price: 49 }], timestamp: at(9) }],
+  }, 'shipi');
+  const { profiles: [p] } = await getDashboardProfiles(client, 'shipi', {});
+  assert.equal(p.firstName, 'דנה'); assert.equal(p.email, 'a@example.com'); assert.equal(p.revenue, 49);
+  assert.deepEqual(p.orders[0].items, ['רינג לייט · ₪49']);
+});
