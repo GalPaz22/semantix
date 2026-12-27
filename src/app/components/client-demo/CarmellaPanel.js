@@ -11,6 +11,8 @@ const fmt = n => n.toLocaleString('he-IL');
 export default function CarmellaPanel({ onTry }) {
   const { dashboard, days, setDays, refresh, loading, error } = useOptimizer();
   const [group, select] = useState(0);
+  // The store brain mounts this panel before the report arrives, and a new period clears it while loading.
+  if (!dashboard?.report) return <ResourceState loading={loading || !error} error={error} />;
   const report = dashboard.report;
   const current = group ? report.arms[group - 1] : report;
   const tagged = report.arms.reduce((sum, arm) => sum + arm.total, 0);
