@@ -1,13 +1,14 @@
 'use client'
 import React, { useState } from 'react';
 import { Card, CardHeader, Segmented, PageHeader } from './ui';
+import CarmellaFailedSearches from './CarmellaFailedSearches';
 import { ResourceState, useOptimizer, buttonClass } from './OptimizerContext';
 
 const ranges = [1, 7, 30, 90].map(id => ({ id, label: id === 1 ? '24 שעות' : id + ' ימים' }));
 const groups = ['הכול', 'חיפוש קיים', 'Semantix'].map((label, id) => ({ label, id }));
 const fmt = n => n.toLocaleString('he-IL');
 
-export default function CarmellaPanel() {
+export default function CarmellaPanel({ onTry }) {
   const { dashboard, days, setDays, refresh, loading, error } = useOptimizer();
   const [group, select] = useState(0);
   const report = dashboard.report;
@@ -32,9 +33,9 @@ export default function CarmellaPanel() {
         {fmt(report.total - tagged)} חיפושים ללא שיוך לגרסה. נתוני A/B מציגים ספירת שאילתות לפי תגית בלבד ואינם מעידים על המרה או על גרסה מנצחת.
       </p>
     </section>
-      <SearchConversions key={days} funnel={report.funnel} />
-    <div className="grid items-start gap-5 xl:grid-cols-3">
-      <Card className="xl:col-span-2">
+    <CarmellaFailedSearches key={'failed' + days} failed={report.failed} onTry={onTry} />
+    <SearchConversions key={days} funnel={report.funnel} />
+      <Card>
         <CardHeader title="השאילתות הנפוצות" subtitle="עד 25 שאילתות לפי מספר חיפושים וחלקן מתוך הקבוצה שנבחרה, ולכל אחת המוצר שהכי הקליקו עליו" />
         <div className="px-5 py-4">
           <Segmented options={groups} value={group} onChange={select} />
@@ -49,17 +50,6 @@ export default function CarmellaPanel() {
           </div>)}
         </div>
       </Card>
-      <Card>
-        <CardHeader title="חיפושים ללא תוצאות" subtitle="עד 10 דיווחים אחרונים מכל הגרסאות לפי שעון ישראל" />
-        <div className="divide-y px-5 pb-4 text-sm">
-          {!report.misses.length && <p className="py-4">אין דיווחים בתקופה זו</p>}
-          {report.misses.map((row, i) => <div key={i} className="flex justify-between gap-3 py-3">
-            <bdi className="min-w-0 break-words">{row.query}</bdi>
-            <time className="shrink-0 text-slate-500">{new Date(row.last_seen).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit' })}</time>
-          </div>)}
-        </div>
-      </Card>
-    </div>
   </div>;
 }
 

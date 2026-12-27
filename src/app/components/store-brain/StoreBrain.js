@@ -1293,9 +1293,9 @@ function ManagePanels({ view, go, dbName, analyticsOnly }) {
   const panel = VIEWS[view]?.optimizer;
   return (
     <div className="cm-manage">
-      {panel === "analytics" && (dbName === "carmella" ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={nav} />)}
+      {panel === "analytics" && (dbName === "carmella" ? <CarmellaPanel onTry={(query) => nav("search-demo", null, { query })} /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={nav} />)}
       {panel === "journeys" && <CustomerJourneysPanel visible incoming={requests.journeys} />}
-      {panel === "search-demo" && (dbName === "carmella" ? <CarmellaSearchDemo onArrange={(query) => nav("results", null, { query })} /> : <SearchDemoPanel visible />)}
+      {panel === "search-demo" && (dbName === "carmella" ? <CarmellaSearchDemo incoming={requests["search-demo"]} onArrange={(query) => nav("results", null, { query })} /> : <SearchDemoPanel visible />)}
       {panel === "profiles" && <ProfilesPanel visible />}
       {panel === "suggestions" && <WeeklySuggestionsPanel visible onNavigate={nav} />}
       {panel === "campaigns" && <ActiveCampaignsPanel visible onNavigate={nav} />}

@@ -7,7 +7,7 @@ import { useOptimizer, buttonClass } from './OptimizerContext';
 const shekels = n => new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS' }).format(n);
 
 // A shopper's view of the Semantix search on Carmella's own catalog. Trying it changes nothing on the site.
-export default function CarmellaSearchDemo({ onArrange }) {
+export default function CarmellaSearchDemo({ onArrange, incoming }) {
   const { request, dashboard } = useOptimizer();
   const [query, setQuery] = useState('');
   const [result, setResult] = useState(null);
@@ -31,6 +31,8 @@ export default function CarmellaSearchDemo({ onArrange }) {
       if (mine === ticket.current) setLoading(false);
     }
   };
+  // A search opened from the failed searches in analytics.
+  useEffect(() => { if (incoming?.query) run(incoming.query); }, [incoming?.nonce]);
   // Keep the engine's order: only the alternatives after the last matching product stand apart.
   const found = result?.products || [];
   const split = found.findLastIndex(p => !p.alternative) + 1;

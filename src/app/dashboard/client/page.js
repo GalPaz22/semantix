@@ -73,6 +73,7 @@ function ClientDashboard() {
   const [agentRequest, setAgentRequest] = useState(null);
   const [journeyRequest, setJourneyRequest] = useState(null);
   const [resultsRequest, setResultsRequest] = useState(null);
+  const [demoRequest, setDemoRequest] = useState(null);
   const { dashboard, loading, error } = useOptimizer();
   const analyticsOnly = dashboard?.access?.mode === 'analytics-only';
   // An analytics-only store may have other panels opened for it by name (access.panels).
@@ -126,6 +127,7 @@ function ClientDashboard() {
     if (prompt || options?.query) {
       const nextRequest = { text: prompt || '', query: options?.query || null, nonce: Date.now() };
       if (id === 'results') setResultsRequest(nextRequest);
+      else if (id === 'search-demo') setDemoRequest(nextRequest);
       else if (id === 'agent') setAgentRequest(nextRequest);
     }
     const url = new URL(window.location.href);
@@ -227,8 +229,8 @@ function ClientDashboard() {
 
         {/* Panels stay mounted so approvals and chat survive switching tabs. */}
         <main className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 md:py-8">
-          <div className={activePanel === "analytics" ? "" : "hidden"}>{store?.dbName === 'carmella' ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={select} />}</div>
-          {store?.dbName === 'carmella' && openPanel('search-demo') && <div className={activePanel === "search-demo" ? "" : "hidden"}><CarmellaSearchDemo onArrange={query => select("results", null, { query })} /></div>}
+          <div className={activePanel === "analytics" ? "" : "hidden"}>{store?.dbName === 'carmella' ? <CarmellaPanel onTry={query => select("search-demo", null, { query })} /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={select} />}</div>
+          {store?.dbName === 'carmella' && openPanel('search-demo') && <div className={activePanel === "search-demo" ? "" : "hidden"}><CarmellaSearchDemo incoming={demoRequest} onArrange={query => select("results", null, { query })} /></div>}
           {store?.dbName === 'carmella' && openPanel('results') && <div className={activePanel === "results" ? "" : "hidden"}><CarmellaResultsPanel visible={activePanel === "results"} incoming={resultsRequest} /></div>}
           {workspaceReady && !analyticsOnly && <>
             <div className={active === "suggestions" ? "" : "hidden"}><WeeklySuggestionsPanel visible={active === "suggestions"} onNavigate={select} /></div>

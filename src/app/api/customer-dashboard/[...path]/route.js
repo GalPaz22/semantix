@@ -1,5 +1,6 @@
 import { carmellaReport } from '/lib/carmella-analytics.mjs';
 import { searchCarmella } from '/lib/carmella-search-demo.mjs';
+import { compareFailedSearch } from '/lib/carmella-failed-searches.mjs';
 import { carmellaCatalog, editableCarmellaLayout } from '/lib/carmella-arrange.mjs';
 import { campaignMessage, originalMessage } from '/lib/mano-campaign-context.mjs';
 import { NextResponse } from 'next/server';
@@ -70,6 +71,7 @@ async function handle(request, { params }) {
     // Carmella's demo shows the search as a shopper sees it; the results panel asks for the editable list below.
     if (path === 'dashboard/search' && method === 'POST' && user.dbName === 'carmella') {
       const body = await request.clone().json();
+      if (body?.view === 'failed') return NextResponse.json(await compareFailedSearch(client, body.query), { headers: { 'cache-control': 'private, no-store' } });
       if (body?.view === 'shopper') return NextResponse.json(await searchCarmella(client, body.query), { headers: { 'cache-control': 'private, no-store' } });
     }
     if (path === 'dashboard/catalog' && user.dbName === 'carmella') {
