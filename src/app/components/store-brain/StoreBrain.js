@@ -21,6 +21,7 @@ import ClientProductsPanel from "../client-demo/ClientProductsPanel";
 import ClientChatbotPanel from "../client-demo/ClientChatbotPanel";
 import ClientAnalyticsPanel from "../client-demo/ClientAnalyticsPanel";
 import CarmellaPanel from "../client-demo/CarmellaPanel";
+import CarmellaSearchDemo from "../client-demo/CarmellaSearchDemo";
 import TakeoverAnalyticsPanel from "../client-demo/TakeoverAnalyticsPanel";
 import CustomerJourneysPanel from "../client-demo/CustomerJourneysPanel";
 import SearchDemoPanel from "../client-demo/SearchDemoPanel";
@@ -1293,7 +1294,7 @@ function ManagePanels({ view, go, dbName, analyticsOnly }) {
     <div className="cm-manage">
       {panel === "analytics" && (dbName === "carmella" ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={nav} />)}
       {panel === "journeys" && <CustomerJourneysPanel visible incoming={requests.journeys} />}
-      {panel === "search-demo" && <SearchDemoPanel visible />}
+      {panel === "search-demo" && (dbName === "carmella" ? <CarmellaSearchDemo /> : <SearchDemoPanel visible />)}
       {panel === "profiles" && <ProfilesPanel visible />}
       {panel === "suggestions" && <WeeklySuggestionsPanel visible onNavigate={nav} />}
       {panel === "campaigns" && <ActiveCampaignsPanel visible onNavigate={nav} />}

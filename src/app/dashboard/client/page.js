@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Activity, BarChart3, MessageSquare, ListOrdered, Package, Menu, X, LogOut, ArrowRight, ChevronsUpDown, ChevronLeft, Search, Sparkles, LockKeyhole, Users, Route, Footprints } from "lucide-react";
 import ClientAnalyticsPanel from "../../components/client-demo/ClientAnalyticsPanel";
 import CarmellaPanel from "../../components/client-demo/CarmellaPanel";
+import CarmellaSearchDemo from "../../components/client-demo/CarmellaSearchDemo";
 import TakeoverAnalyticsPanel from "../../components/client-demo/TakeoverAnalyticsPanel";
 import ClientChatbotPanel from "../../components/client-demo/ClientChatbotPanel";
 import WeeklySuggestionsPanel from '../../components/client-demo/WeeklySuggestionsPanel';
@@ -73,9 +74,12 @@ function ClientDashboard() {
   const [resultsRequest, setResultsRequest] = useState(null);
   const { dashboard, loading, error } = useOptimizer();
   const analyticsOnly = dashboard?.access?.mode === 'analytics-only';
+  // An analytics-only store may have other panels opened for it by name (access.panels).
+  const openPanel = id => !analyticsOnly || id === 'analytics' || dashboard?.access?.panels?.includes(id) === true;
+  const activeOpen = openPanel(active);
   const chatbotLocked = dashboard?.access?.lockedPanels?.includes('agent') === true;
   const workspaceReady = !!dashboard;
-  const activePanel = analyticsOnly || (chatbotLocked && active === 'agent') || (active === 'journeys' && !dashboard?.store?.journeys) ? 'analytics' : active;
+  const activePanel = !activeOpen || (chatbotLocked && active === 'agent') || (active === 'journeys' && !dashboard?.store?.journeys) ? 'analytics' : active;
   const store = dashboard?.store;
   const storeName = store?.name || store?.dbName || "החנות שלך";
   const storeDomain = store?.site || store?.platform || "";
@@ -97,14 +101,14 @@ function ClientDashboard() {
   }, []);
 
   useEffect(() => {
-    if (!analyticsOnly && !(chatbotLocked && active === 'agent')) return;
+    if (activeOpen && !(chatbotLocked && active === 'agent')) return;
     setActive('analytics');
     setAgentRequest(null);
     setResultsRequest(null);
     const url = new URL(window.location.href);
     url.searchParams.set('panel', 'analytics');
     window.history.replaceState(null, '', url.pathname + url.search);
-  }, [analyticsOnly, chatbotLocked, active]);
+  }, [activeOpen, chatbotLocked, active]);
 
   if (status !== "authenticated" || session?.user?.onboardingComplete === false) {
     return <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-400 text-sm" dir="rtl">טוען…</div>;
@@ -112,7 +116,7 @@ function ClientDashboard() {
 
   const select = (id, prompt, options) => {
     if (!PANELS.some(panel => panel.id === id)) return;
-    if (id !== 'analytics' && (!workspaceReady || analyticsOnly)) return;
+    if (id !== 'analytics' && (!workspaceReady || !openPanel(id))) return;
     if (id === 'agent' && chatbotLocked) return;
     if (id === 'journeys' && !store?.journeys) return;
     if (id === 'journeys' && options?.conversationId) setJourneyRequest({ conversationId: options.conversationId, nonce: Date.now() });
@@ -161,7 +165,7 @@ function ClientDashboard() {
           <div className="space-y-0.5">
             {panels.map(p => {
               const on = activePanel === p.id;
-              const locked = p.id !== 'analytics' && (!workspaceReady || analyticsOnly || (p.id === 'agent' && chatbotLocked));
+              const locked = p.id !== 'analytics' && (!workspaceReady || !openPanel(p.id) || (p.id === 'agent' && chatbotLocked));
               return (
                 <button key={p.id} onClick={() => select(p.id)} disabled={locked} title={locked ? 'יהיה זמין בהמשך' : undefined}
                   className={`group flex items-center w-full gap-3 px-3 py-2 rounded-lg text-[14px] transition ${locked ? 'cursor-not-allowed text-slate-400' : on ? "bg-slate-100 text-slate-900 font-semibold" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
@@ -223,6 +227,7 @@ function ClientDashboard() {
         {/* Panels stay mounted so approvals and chat survive switching tabs. */}
         <main className="max-w-[1440px] mx-auto px-4 md:px-8 py-6 md:py-8">
           <div className={activePanel === "analytics" ? "" : "hidden"}>{store?.dbName === 'carmella' ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={select} />}</div>
+          {store?.dbName === 'carmella' && openPanel('search-demo') && <div className={activePanel === "search-demo" ? "" : "hidden"}><CarmellaSearchDemo /></div>}
           {workspaceReady && !analyticsOnly && <>
             <div className={active === "suggestions" ? "" : "hidden"}><WeeklySuggestionsPanel visible={active === "suggestions"} onNavigate={select} /></div>
             <div className={active === "campaigns" ? "" : "hidden"}><ActiveCampaignsPanel visible={active === "campaigns"} onNavigate={select} /></div>

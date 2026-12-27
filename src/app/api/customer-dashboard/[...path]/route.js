@@ -1,4 +1,5 @@
 import { carmellaReport } from '/lib/carmella-analytics.mjs';
+import { searchCarmella } from '/lib/carmella-search-demo.mjs';
 import { campaignMessage, originalMessage } from '/lib/mano-campaign-context.mjs';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
@@ -63,7 +64,12 @@ async function handle(request, { params }) {
       if (![1, 7, 30, 90].includes(days)) return fail('טווח לא תקין', 400);
       const report = await carmellaReport(client, days);
       return NextResponse.json({ store: { dbName: user.dbName, name: 'כרמלה', active: true },
-        access: { mode: 'analytics-only' }, report }, { headers: { 'cache-control': 'private, no-store' } });
+        access: { mode: 'analytics-only', panels: ['analytics', 'search-demo'] }, report }, { headers: { 'cache-control': 'private, no-store' } });
+    }
+    // Carmella's demo tries the search only; arranging results is not part of her engine.
+    if (path === 'dashboard/search' && method === 'POST' && user.dbName === 'carmella') {
+      const body = await request.json();
+      return NextResponse.json(await searchCarmella(client, body?.query), { headers: { 'cache-control': 'private, no-store' } });
     }
     if (path === 'dashboard/ab-test') {
       if ([...incoming.searchParams.keys()].some(key => key !== 'store')) return fail('תקופת המדידה קבועה; אין אפשרות לבחור נתונים היסטוריים', 400);
