@@ -42,7 +42,7 @@ export default function CarmellaSearchDemo() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute right-3 top-3 h-5 w-5 text-slate-400" />
           <input type="search" aria-label="חיפוש מוצר" maxLength={200} value={query} onChange={e => setQuery(e.target.value)}
-            placeholder="מה מחפשים? למשל: שמן זית, חלב, פותחן"
+            placeholder="מה מחפשים? למשל: שמן זית, חלב, תפוח אדמה"
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-3 pr-10 text-sm outline-none focus:border-indigo-400" />
         </div>
         <button className={buttonClass} disabled={loading || !query.trim()}>
