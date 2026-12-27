@@ -35,13 +35,14 @@ export default function CarmellaPanel() {
       <SearchConversions key={days} funnel={report.funnel} />
     <div className="grid items-start gap-5 xl:grid-cols-3">
       <Card className="xl:col-span-2">
-        <CardHeader title="השאילתות הנפוצות" subtitle="עד 25 שאילתות לפי מספר חיפושים וחלקן מתוך הקבוצה שנבחרה" />
+        <CardHeader title="השאילתות הנפוצות" subtitle="עד 25 שאילתות לפי מספר חיפושים וחלקן מתוך הקבוצה שנבחרה, ולכל אחת המוצר שהכי הקליקו עליו" />
         <div className="px-5 py-4">
           <Segmented options={groups} value={group} onChange={select} />
           <div className="my-4 text-sm text-slate-500">{fmt(current.total)} חיפושים · {fmt(current.unique)} שאילתות שונות · {fmt(current.complex)} חיפושים שסומנו כמורכבים</div>
           {!current.total && <p>אין חיפושים בקבוצה בתקופה זו</p>}
           {current.top.map(row => <div key={row.query} className="grid grid-cols-[1fr_auto_auto] items-center gap-4 border-t py-3 text-sm tabular-nums">
             <div className="min-w-0 break-words"><bdi>{row.query}</bdi>
+              {row.product && <p className="mt-1 text-xs text-slate-500">הכי מוקלק: <TopProduct product={row.product} /></p>}
               <div className="mt-2 h-1 rounded bg-indigo-400" style={{ width: 100 * row.count / current.top[0].count + '%' }} />
             </div>
             <strong>{fmt(row.count)}</strong><span className="w-14 text-left text-slate-500">{(100 * row.count / current.total).toFixed(1)}%</span>
@@ -62,6 +63,11 @@ export default function CarmellaPanel() {
   </div>;
 }
 
+function TopProduct({ product }) {
+  const name = <bdi>{product.name}</bdi>;
+  return <>{product.url ? <a href={product.url} target="_blank" rel="noopener noreferrer" className="text-indigo-700 hover:underline">{name}</a> : name}
+    <span className="whitespace-nowrap text-slate-500"> · {product.clicks === 1 ? 'קליק אחד' : fmt(product.clicks) + ' קליקים'}</span></>;
+}
 const day = t => new Date(t).toLocaleDateString('he-IL', {timeZone:'Asia/Jerusalem'});
 const stages = [['click','קליק על מוצר'], ['cart','הוספה לסל'], ['purchase','רכישה']];
 function SearchConversions({ funnel }) {
@@ -83,7 +89,7 @@ function SearchConversions({ funnel }) {
         </div>)}
       </section>)}
     </div>
-    <p className="text-sm leading-6 text-slate-600">כל אחוז מחושב מתוך החיפושים הייחודיים עם מזהי חיפוש, ביקור ומשתמש תואמים בגרסה. כל חיפוש נספר פעם אחת לכל פעולה, גם אם בוצעה מספר פעמים. הוספה לסל לפי דיווח האתר. רכישה לפי הזמנה שהושלמה וקושרה לחיפוש.</p>
+    <p className="text-sm leading-6 text-slate-600">כל אחוז מחושב מתוך החיפושים הייחודיים עם מזהי חיפוש, ביקור ומשתמש תואמים בגרסה. כל חיפוש נספר פעם אחת לכל פעולה, גם אם בוצעה מספר פעמים. הוספה לסל לפי דיווח האתר. רכישה לפי הזמנה שהושלמה וקושרה לחיפוש. המוצר הכי מוקלק נספר מתוך אותם חיפושים, פעם אחת לכל חיפוש.</p>
     {a.purchase == null && b.purchase == null && <p className="text-sm text-amber-900">אין דיווחי רכישה שניתן לקשר לחיפושים בתקופה זו.</p>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="font-semibold">שאילתות שהובילו לפעולה</h3>
@@ -91,9 +97,10 @@ function SearchConversions({ funnel }) {
     </div>
     {terms.length ? <div className="overflow-x-auto">
       <table className="w-full text-right text-sm tabular-nums">
-        <thead><tr>{['שאילתה','חיפושים','קליק','סל','רכישה'].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead>
+        <thead><tr>{['שאילתה','המוצר הכי מוקלק','חיפושים','קליק','סל','רכישה'].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead>
         <tbody>{terms.slice(0, limit).map(row => <tr key={row.query} className="border-t">
           <td className="max-w-xs break-words p-2"><bdi>{row.query}</bdi></td>
+          <td className="max-w-xs break-words p-2">{row.product ? <TopProduct product={row.product} /> : '—'}</td>
           {['total','click','cart','purchase'].map(key => <td key={key} className="p-2">{row[key] == null ? '—' : fmt(row[key])}</td>)}
         </tr>)}</tbody>
       </table>

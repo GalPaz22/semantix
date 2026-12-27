@@ -6,7 +6,8 @@ import {Card,PageHeader} from './ui';
 import {demoProductId,moveDemoProduct,searchDemoBody} from '/lib/search-demo';
 const imageOf=p=>{const i=p.image||p.images?.[0];return typeof i==='string'?i:i?.src||i?.url||'';};
 const priceOf=p=>p.price!==null&&p.price!==''&&Number.isFinite(Number(p.price))?new Intl.NumberFormat('he-IL',{style:'currency',currency:'ILS'}).format(Number(p.price)):'';
-export default function SearchDemoPanel({visible}){
+const INTRO={eyebrow:'חיפוש חי בחנות',title:'דמו חיפוש',subtitle:'בדקו מה המנוע מציג וסדרו את התוצאות ישירות. השינויים נשמרים עבור השאילתה המדויקת בלבד.'};
+export default function SearchDemoPanel({visible,incoming=null,...intro}){
  const {request,ready,layoutSaved}=useOptimizer();
  const [query,setQuery]=useState(''),[snapshot,setSnapshot]=useState(null),[products,setProducts]=useState([]),[excluded,setExcluded]=useState([]);
  const [loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[dirty,setDirty]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[published,setPublished]=useState(false);
@@ -24,6 +25,9 @@ export default function SearchDemoPanel({visible}){
   const timer=setTimeout(async()=>{try{const data=await request(`dashboard/catalog?query=${encodeURIComponent(term.trim())}`,{signal:controller.signal});if(alive.current&&ticket===pickerSequence.current)setSuggestions(data.products||[]);}catch(e){if(!controller.signal.aborted&&alive.current&&ticket===pickerSequence.current)setPickError(e.message);}finally{if(alive.current&&ticket===pickerSequence.current)setPicking(false);}},250);
   return()=>{clearTimeout(timer);controller.abort();pickerSequence.current++;};
  },[term,picker,visible,ready,request]);
+ // Opened from another panel with a query: load it, unless unsaved changes would be lost.
+ const opened=useRef(null);
+ useEffect(()=>{if(!ready||!incoming?.query||opened.current===incoming.nonce)return;opened.current=incoming.nonce;if(!dirty||window.confirm('יש שינויים שלא נשמרו. לעבור לחיפוש החדש?')){setQuery(incoming.query);load(incoming.query);}},[ready,incoming]); // eslint-disable-line react-hooks/exhaustive-deps
  const changed=()=>{setDirty(true);setNotice('');setError('');};
  const move=(from,to)=>{setProducts(current=>moveDemoProduct(current,from,to));changed();};
  const remove=p=>{const id=demoProductId(p);setProducts(current=>current.filter(x=>demoProductId(x)!==id));setExcluded(current=>current.some(x=>demoProductId(x)===id)?current:[...current,p]);changed();};
@@ -35,7 +39,7 @@ export default function SearchDemoPanel({visible}){
  if(!ready)return <ResourceState/>;
  const blocked=loading||saving,unresolved=products.some(p=>!demoProductId(p)||p.editable===false);
  return <div dir="rtl" className="space-y-5">
-  <PageHeader eyebrow="חיפוש חי בחנות" title="דמו חיפוש" subtitle="בדקו מה המנוע מציג וסדרו את התוצאות ישירות. השינויים נשמרים עבור השאילתה המדויקת בלבד."/>
+  <PageHeader {...INTRO} {...intro}/>
   <Card className="p-4 sm:p-5"><form onSubmit={submit} className="flex gap-3"><div className="relative flex-1"><Search className="absolute right-3 top-3 h-5 w-5 text-slate-400"/><input aria-label="שאילתת דמו חיפוש" maxLength={200} value={query} onChange={e=>setQuery(e.target.value)} disabled={blocked} placeholder="מה הלקוחות מחפשים? למשל: סרום לפנים" className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pr-10 pl-3 text-sm outline-none focus:border-indigo-400"/></div><button className={buttonClass} disabled={blocked||!query.trim()}>{loading?<Loader2 className="h-4 w-4 animate-spin"/>:<Search className="h-4 w-4"/>}חיפוש</button></form></Card>
   {error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
   {notice&&<div role="status" className={`flex gap-2 rounded-xl border p-4 text-sm ${published?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-800'}`}>{published?<CheckCircle2 className="h-5 w-5 shrink-0"/>:<AlertCircle className="h-5 w-5 shrink-0"/>}{notice}</div>}

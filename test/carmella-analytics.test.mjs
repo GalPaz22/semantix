@@ -44,3 +44,15 @@ test('only completed linked orders count and conflicting order retries are exclu
   assert.equal(a.purchase,null);
   assert.equal(conversions([search,other],[],[],[order,{...order,...search}])[1].purchase,null);
 });
+
+import { topProduct } from '../lib/carmella-analytics.mjs';
+test('the most clicked product counts once per search and stays inside its query and group', () => {
+  const at = (id, query = 'חלב', armName = 'native') => ({ ...search, search_id: id, query, ab_tests: { semantix_takeover: armName } });
+  const click = (row, product, extra = {}) => ({ ...row, interaction_type: 'click', product_id: product, product_name: 'מוצר ' + product, product_url: 'https://x.test/p?utm=1', timestamp: 200, ...extra });
+  const [a, b, c, d] = [at('1'), at('2', ' חלב '), at('3'), at('4', 'חלב', 'semantix')];
+  const [native, semantix] = conversions([a, b, c, d], [click(a, '7'), click(a, '7'), click(a, '7'), click(b, 9), click(c, 'woo:9'),
+    click(d, '5'), click(c, '7', { search_link: 'none' }), click(c, '7', { timestamp: 50 })], [], []);
+  assert.deepEqual(native.converted[0].product, { id: '9', name: 'מוצר woo:9', url: 'https://x.test/p', clicks: 2 });
+  assert.equal(semantix.converted[0].product.id, '5');
+  assert.equal(topProduct([]), null);
+});

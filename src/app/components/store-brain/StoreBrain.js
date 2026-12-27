@@ -22,6 +22,7 @@ import ClientChatbotPanel from "../client-demo/ClientChatbotPanel";
 import ClientAnalyticsPanel from "../client-demo/ClientAnalyticsPanel";
 import CarmellaPanel from "../client-demo/CarmellaPanel";
 import CarmellaSearchDemo from "../client-demo/CarmellaSearchDemo";
+import CarmellaResultsPanel from "../client-demo/CarmellaResultsPanel";
 import TakeoverAnalyticsPanel from "../client-demo/TakeoverAnalyticsPanel";
 import CustomerJourneysPanel from "../client-demo/CustomerJourneysPanel";
 import SearchDemoPanel from "../client-demo/SearchDemoPanel";
@@ -1294,11 +1295,11 @@ function ManagePanels({ view, go, dbName, analyticsOnly }) {
     <div className="cm-manage">
       {panel === "analytics" && (dbName === "carmella" ? <CarmellaPanel /> : analyticsOnly ? <TakeoverAnalyticsPanel /> : <ClientAnalyticsPanel onNavigate={nav} />)}
       {panel === "journeys" && <CustomerJourneysPanel visible incoming={requests.journeys} />}
-      {panel === "search-demo" && (dbName === "carmella" ? <CarmellaSearchDemo /> : <SearchDemoPanel visible />)}
+      {panel === "search-demo" && (dbName === "carmella" ? <CarmellaSearchDemo onArrange={(query) => nav("results", null, { query })} /> : <SearchDemoPanel visible />)}
       {panel === "profiles" && <ProfilesPanel visible />}
       {panel === "suggestions" && <WeeklySuggestionsPanel visible onNavigate={nav} />}
       {panel === "campaigns" && <ActiveCampaignsPanel visible onNavigate={nav} />}
-      {panel === "results" && <ResultsPanel onNavigate={nav} incoming={requests.results} />}
+      {panel === "results" && (dbName === "carmella" ? <CarmellaResultsPanel visible incoming={requests.results} /> : <ResultsPanel onNavigate={nav} incoming={requests.results} />)}
       {panel === "products" && <ClientProductsPanel visible onNavigate={nav} />}
       {panel === "agent" && <ClientChatbotPanel visible onNavigate={nav} request={requests.agent} />}
     </div>

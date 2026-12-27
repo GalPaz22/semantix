@@ -1,5 +1,6 @@
 import { carmellaReport } from '/lib/carmella-analytics.mjs';
 import { searchCarmella } from '/lib/carmella-search-demo.mjs';
+import { carmellaCatalog, editableCarmellaLayout } from '/lib/carmella-arrange.mjs';
 import { campaignMessage, originalMessage } from '/lib/mano-campaign-context.mjs';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
@@ -64,12 +65,15 @@ async function handle(request, { params }) {
       if (![1, 7, 30, 90].includes(days)) return fail('טווח לא תקין', 400);
       const report = await carmellaReport(client, days);
       return NextResponse.json({ store: { dbName: user.dbName, name: 'כרמלה', active: true },
-        access: { mode: 'analytics-only', panels: ['analytics', 'search-demo'] }, report }, { headers: { 'cache-control': 'private, no-store' } });
+        access: { mode: 'analytics-only', panels: ['analytics', 'search-demo', 'results'] }, report }, { headers: { 'cache-control': 'private, no-store' } });
     }
-    // Carmella's demo tries the search only; arranging results is not part of her engine.
+    // Carmella's demo shows the search as a shopper sees it; the results panel asks for the editable list below.
     if (path === 'dashboard/search' && method === 'POST' && user.dbName === 'carmella') {
-      const body = await request.json();
-      return NextResponse.json(await searchCarmella(client, body?.query), { headers: { 'cache-control': 'private, no-store' } });
+      const body = await request.clone().json();
+      if (body?.view === 'shopper') return NextResponse.json(await searchCarmella(client, body.query), { headers: { 'cache-control': 'private, no-store' } });
+    }
+    if (path === 'dashboard/catalog' && user.dbName === 'carmella') {
+      return NextResponse.json(await carmellaCatalog(client, incoming.searchParams.get('query')), { headers: { 'cache-control': 'private, no-store' } });
     }
     if (path === 'dashboard/ab-test') {
       if ([...incoming.searchParams.keys()].some(key => key !== 'store')) return fail('תקופת המדידה קבועה; אין אפשרות לבחור נתונים היסטוריים', 400);
@@ -168,6 +172,7 @@ async function handle(request, { params }) {
     let data = await readStudioJson(response);
     if (response.ok && path === 'dashboard/search' && method === 'POST') {
       data = await restoreSearchLayout(client, user.dbName, data);
+      if (user.dbName === 'carmella') data = await editableCarmellaLayout(client, data);
     }
     if (response.ok && user.dbName === 'manoVino' && method === 'GET' && parts[0] === 'agent' && parts[1] === 'runs') {
       for (const run of Array.isArray(data) ? data : [data]) {

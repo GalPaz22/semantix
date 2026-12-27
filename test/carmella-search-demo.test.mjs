@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { searchCarmella } from '../lib/carmella-search-demo.mjs';
 
 const rows = [
-  { id: 1, image: 'https://x.test/1.jpg', price: '10', regularPrice: '12.5', url: 'https://x.test/p/1', catalog_visibility: 'visible' },
+  { _id: 'a1', id: 1, image: 'https://x.test/1.jpg', price: '10', regularPrice: '12.5', url: 'https://x.test/p/1', catalog_visibility: 'visible' },
   { id: 2, price: 5, catalog_visibility: 'hidden' }, { id: 3, price: 5, hidden: true }, { id: 4, price: 5, notInStore: true },
   { id: 5, price: 8, regularPrice: 8, url: 'javascript:alert(1)' },
 ];
-const client = { db: name => ({ collection: () => name === 'users'
+let rule = null;
+const client = { db: name => ({ collection: () => name === 'control_plane' ? { findOne: async () => rule } : name === 'users'
   ? { findOne: async () => ({ apiKey: 'secret-key' }) }
   : { find: () => ({ toArray: async () => rows }) } }) };
 const answer = body => async () => new Response(JSON.stringify(body));
@@ -29,4 +30,11 @@ test('refuses an empty or long query and reports an engine failure', async () =>
   for (const q of ['', '  ', null, { a: 1 }, 'א'.repeat(201)]) await assert.rejects(searchCarmella(client, q, { request: answer([]) }), { status: 400 });
   await assert.rejects(searchCarmella(client, 'חלב', { request: async () => new Response('no', { status: 502 }) }), { status: 502 });
   await assert.rejects(searchCarmella(client, 'חלב', { request: async () => { throw new Error('network'); } }), { status: 502 });
+});
+
+test('a product placed by hand is a result, not a similar product', async () => {
+  rule = { patch: { pinnedResults: [{ productIds: ['a1'] }] } };
+  const out = await searchCarmella(client, 'חלב', { request: answer({ products: [{ id: '1', title: 'x', matchQuality: 'alternative' }] }) });
+  rule = null;
+  assert.equal(out.products[0].alternative, false);
 });

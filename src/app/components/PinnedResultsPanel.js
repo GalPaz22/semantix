@@ -24,7 +24,7 @@ import {
  * In the regular dashboard it operates on the logged-in user's store. In the
  * admin panel it can operate on a selected store via `apiKey`.
  */
-export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, transport, initialQuery, layoutVersion = 0, title = 'תוצאות מקודמות' }) {
+export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, transport, initialQuery, layoutVersion = 0, allowNew = true, title = 'תוצאות מקודמות' }) {
   const instanceId = useId();
   const searchSequence = useRef(0), loadedRequest = useRef(null), isMounted = useRef(false);
   const loadedLayout = useRef(layoutVersion);
@@ -414,7 +414,7 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
       <div className="space-y-4">
         {rules.length === 0 && (
           <div className="text-center py-12 text-gray-400 border-2 border-dashed border-gray-200 rounded-xl">
-            עדיין לא הוגדרו כללים. לחצו על "הוספת כלל" כדי להתחיל.
+            {allowNew ? 'עדיין לא הוגדרו כללים. לחצו על "הוספת כלל" כדי להתחיל.' : 'עדיין אין סידורים שמורים.'}
           </div>
         )}
 
@@ -568,12 +568,12 @@ export default function PinnedResultsPanel({ apiKey, dbName, adminMode = false, 
         ))}
       </div>
 
-      <button
+      {allowNew && <button
         onClick={addRule}
         className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-indigo-600 border border-dashed border-indigo-300 rounded-lg hover:bg-indigo-50"
       >
         <Plus className="h-4 w-4" /> הוספת כלל
-      </button>
+      </button>}
 
       {/* Product picker modal */}
       {pickerIndex !== null && (
